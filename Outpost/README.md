@@ -1,19 +1,45 @@
 # Outpost
 
-Keep a growing city's lights on. You run the power of a city that gets
-bigger every night: by day you build one thing (a solar panel, a battery or
-a wind turbine), before night you set the rules for what goes dark first
+Keep a growing city's lights on. You run the power of a city that starts
+as 2 × 2 blocks and gains a row and a column every five nights: by day you
+build one thing (a solar panel, a battery or
+a wind turbine), before night you order the list of what goes dark first
 when power runs short, and [aityx](https://aityx.ai) runs the night, hour by
-hour, as a decision model. Keep the hospital on and approval at 50% or more
-and the city makes it to morning. From night 6 a public building opens each
-night, and after night 10 the sun fades a little more every day. There is no
-last night: the game is how many your city survives.
+hour, as a decision model. Keep the hospital on and approval at 55% or more
+and the city makes it to morning. Each row of blocks is its own line in
+the list, so a bigger city means more to choose. And every night is a little
+wilder: from night 3 there are party hours (one row, one hour, each of its
+blocks uses one more), one more every two nights, and from night 5 the
+wind swings around its usual pattern, more every four nights. Both are the
+same in every game and shown in the forecast. After night 10 the weather of
+nights 6–10 comes round again, wilder and on a bigger city. There is no
+last night: the game is how many your city survives (the best play we
+found with the rows kept together in the list lasts 13).
+
+The rules (the **City rules** tab has them all): each hour power goes down
+one line, the hospital first, then your list from the last to go dark to the
+first, and nothing takes power that the ones before it will need until
+morning. The factory, when it runs, adds battery storage for the next
+nights; dark blocks and dark streetlights cost approval. The city has room
+for 15 panels and 7 turbines, and the Play tab shows tonight's weather and
+tomorrow's. No single kind of build wins: with the rows kept together in
+the list and the best such list every night, only turbines or only
+batteries last 5 nights and only panels 10, a fixed rhythm of builds 10,
+while building to the forecast lasts 13.
+
+Now and then something silly happens in town at night (a giant lizard, a
+llama, a trillion dollars). It is only drawn, never sent to aityx, and
+changes no number. The chance grows 10 points a night and starts again from
+zero after one shows.
 
 Each night is one call to aityx's `/v1/systemone`. The page sends the model
 (the loads, the penalties, your rules, the six hours of the night) and the
-city's state, and draws only what aityx answers: the battery, the houses lit,
+city's state, and draws only what aityx answers: the battery, the blocks lit in each row,
 the hospital, the factory and approval at each hour, the stars, and a receipt
 with the rule behind each line (the **Why** tab). The page computes nothing.
+The **Code** tab shows the call itself, request and response: the tags over
+each box open its main parts, and a click on an hour of the Why tab's
+**Hour by hour** table opens that hour in the response.
 
 Without a key, the **Play** tab replays four games recorded on aityx (real
 requests and responses), so a visitor sees the game before setting a key.
@@ -48,15 +74,18 @@ pill and the light at the top right say the game is live. A click on the
 light brings the strip back to change the key, without leaving for the index
 page: the same form, with **Forget key** (which removes the user's key from
 the browser, for every demo) and **Cancel**. A key aityx rejects, or an aityx
-that doesn't answer, brings the strip back with why and **Change key**. The
-page never shows or logs a key.
+that doesn't answer, brings the strip back with why, **Check again** and a
+button that opens the key form: **Set your aityx key**, or **Change key** when
+the game is still live (aityx didn't answer a re-check of a key that was
+working). The page never shows or logs a key.
 
 The status light at the top right is the same as the Flutter demos': grey
 while it checks, green when aityx accepts the key, red otherwise. The check
 POSTs `{}` (a working key gets 400 `invalid_request` and no model runs), on
 start, when the index page saves or forgets the key in another tab, and when
-the window regains focus, at most once every 30 s. A tap opens the key
-form, in the strip; embedded (`?embed=1`), it posts `"aityx:key"` to the
+the window regains focus, at most once every 30 s (that one is quiet: a page
+that is live, or has no key, keeps its light while it checks). A tap opens
+the key form, in the strip; embedded (`?embed=1`), it posts `"aityx:key"` to the
 page around it.
 
 In the header, beside the name, **aityx demos** behind a left arrow is the
@@ -77,4 +106,9 @@ From the root of the repository, `./start-aityx.sh Outpost` (or
 `./start-aityx.sh` for the whole group) builds it and starts the index, on
 http://localhost:8800/demos/outpost/. The build
 ([scripts/build.sh](scripts/build.sh)) copies `outpost_app/web/` into
-`outpost_app/build/web/`, only when it changed.
+`outpost_app/build/web/`, only when it changed, and writes the version into
+the page, which shows it at the end of the **City rules** tab.
+
+The version is `X.Y.Z`: X and Y from [version.X.txt](version.X.txt) and
+[version.Y.txt](version.Y.txt), Z the build time (see
+[scripts/version.sh](scripts/version.sh)).

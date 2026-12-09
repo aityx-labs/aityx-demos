@@ -9,8 +9,9 @@
 #
 # The build carries the version, X.Y.Z (scripts/version.sh: X and Y from
 # version.X.txt and version.Y.txt, Z the build time): it takes the place of
-# __OUTPOST_VERSION__ in the build's index.html, and the page shows it at the
-# end of the City rules tab.
+# __OUTPOST_VERSION__ in the build's index.html: the page shows it at the
+# end of the City rules tab, and loads its scripts as outpost.js?v=X.Y.Z, so
+# a new page never runs a cached copy of an older build's script.
 #
 # The build is redone only when it's missing or older than its sources (the
 # page or the version files), so a start after no change copies nothing.

@@ -648,7 +648,9 @@ body:not(.locked) #setkey{font-size:13px;padding:6px 11px;border-radius:9px;back
   </div>
 </dialog>
 
-<script src="recordings.js"></script>
-<script src="shell.js"></script>
-<script src="outpost.js"></script>
+<!-- The build's version on each script's address: a page always runs the scripts built with it, never a
+     browser's or a CDN's older copy under the same name (the page is re-checked each visit; a script may be kept for hours). -->
+<script src="recordings.js?v=__OUTPOST_VERSION__"></script>
+<script src="shell.js?v=__OUTPOST_VERSION__"></script>
+<script src="outpost.js?v=__OUTPOST_VERSION__"></script>
 </body></html>

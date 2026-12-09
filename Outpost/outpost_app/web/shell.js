@@ -14,14 +14,17 @@ q(".tabs").addEventListener("keydown",e=>{
 });
 // a new receipt lands while another tab is open: mark the Why tab
 new MutationObserver(()=>{ const t=q("#tab-why"); if(t.getAttribute("aria-selected")!=="true") t.classList.add("dot"); }).observe(q("#receipt"),{childList:true});
+// the version, at the end of the City rules: X.Y.Z, set in the page by scripts/build.sh; not shown for a page that was not built
+{ const v=q("#appver"), n=v.dataset.version; if(/^\d+\.\d+\.\d+$/.test(n)){ v.textContent="OUTPOST "+n; v.hidden=false; } }
 // how to play
 const how=q("#howto");
 const closeHow=()=>{ how.hidden=true; try{ localStorage.setItem("outpost.howto.seen","1"); }catch(_){} };
-q("#howto-open").onclick=()=>{ how.hidden=false; q("#howto-go").focus(); };
+const openHow=()=>{ how.hidden=false; q(".howcard").scrollTop=0; q("#howto-go").focus({preventScroll:true}); };   // from the top: the focus doesn't scroll to the button
+q("#howto-open").onclick=openHow;
 q("#howto-go").onclick=closeHow;
 how.addEventListener("click",e=>{ if(e.target===how) closeHow(); });
 document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&!how.hidden) closeHow(); });
-how.hidden=false; q("#howto-go").focus();   // always the first thing a visitor sees
+openHow();   // always the first thing a visitor sees
 // header "Set your key" and [data-keycta]: outpost.js puts the cursor in the key form, opening it to change a key that is set
 q("#mapkey").onclick=()=>{ const p=q("#mapkeypop"), b=q("#mapkey"); p.hidden=!p.hidden; b.setAttribute("aria-expanded",!p.hidden); };
 document.addEventListener("click",e=>{ if(e.target.closest("[data-keycta]")) q("#keybtn").onclick(); });

@@ -3,110 +3,150 @@
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const HOURS=["8 PM","10 PM","Midnight","2 AM","4 AM","6 AM"];
-const PHASES=[
-  {name:"Village",text:"A few houses and streetlights. Learn the ropes.",houses:5,has_lights:true,has_hospital:false,has_factory:false,sun:8,wind:[2,2,1,1,2,2]},
-  {name:"Town",text:"A hospital opens tonight. It must never go dark.",houses:7,has_lights:true,has_hospital:true,has_factory:false,sun:7,wind:[2,1,1,1,1,2]},
-  {name:"Industry",text:"A factory arrives. It pays to keep it running, but it is hungry.",houses:8,has_lights:true,has_hospital:true,has_factory:true,sun:7,wind:[2,2,1,1,1,2]},
-  {name:"Storm",text:"Clouds all day, strong wind all night.",houses:9,has_lights:true,has_hospital:true,has_factory:true,sun:3,wind:[5,6,6,5,4,3],wx:"storm"},
-  {name:"Winter",text:"The longest, coldest night. More houses than ever.",houses:10,has_lights:true,has_hospital:true,has_factory:true,sun:5,wind:[2,2,1,1,2,2],wx:"snow"},
-  // from night 6 the city grows south: each new public building counts as one more house on the grid (same energy, same penalty)
-  {name:"Market",text:"A supermarket opens on the south side. One more building to keep lit.",houses:11,civic:["market"],has_lights:true,has_hospital:true,has_factory:true,sun:6,wind:[2,1,1,1,1,2],wx:"autumn"},
-  {name:"School",text:"The new school opens just as a storm rolls in.",houses:12,civic:["market","school"],has_lights:true,has_hospital:true,has_factory:true,sun:3,wind:[4,5,5,4,3,3],wx:"storm"},
-  {name:"Pharmacy",text:"A pharmacy opens. A hot, still night: almost no wind.",houses:13,civic:["market","school","pharmacy"],has_lights:true,has_hospital:true,has_factory:true,sun:6,wind:[1,1,1,1,1,1]},
-  {name:"Fire station",text:"The fire station opens on the first snow of the year.",houses:14,civic:["market","school","pharmacy","fire"],has_lights:true,has_hospital:true,has_factory:true,sun:4,wind:[2,2,1,1,2,2],wx:"snow"},
-  {name:"Library",text:"The library opens. A heavy storm and little sun.",houses:15,civic:["market","school","pharmacy","fire","library"],has_lights:true,has_hospital:true,has_factory:true,sun:3,wind:[4,4,3,3,3,2],wx:"storm"}];
-PHASES.forEach(p=>{ p.civic=p.civic||[]; p.homes=p.houses-p.civic.length; p.wx=p.wx||(PHASES.indexOf(p)===5?"autumn":"clear"); });
-// after night 10 there is no new building, only a little less sun every night: the city cannot hold forever
-function ensurePhase(n){ while(PHASES.length<=n){ const i=PHASES.length, L=PHASES[9];
-  PHASES.push({...L,civic:[...L.civic],name:"The long dark",text:"A little less sun every night. How long can the city hold?",sun:Math.max(1,4-Math.floor((i-9)/2)),wind:[2,2,1,1,2,2],wx:i%2?"snow":"storm"}); } return PHASES[n]; }
+// The weather of the first ten nights; after night 10 the weather of nights 6 to 10 comes round again.
+const WEATHER=[
+  {name:"Village",text:"Four blocks and a few streetlights. Learn the ropes.",sun:8,wind:[2,2,1,1,2,2]},
+  {name:"Town",text:"A hospital opens tonight. It must never go dark.",sun:7,wind:[2,1,1,1,1,2]},
+  {name:"Industry",text:"A factory arrives. It grows your battery, but it is hungry.",sun:7,wind:[2,2,1,1,1,2]},
+  {name:"Storm",text:"Clouds all day, strong wind all night.",sun:3,wind:[5,6,6,5,4,3],wx:"storm"},
+  {name:"Winter",text:"The longest, coldest night.",sun:5,wind:[2,2,1,1,2,2],wx:"snow"},
+  {name:"Autumn",text:"A calm autumn night: no wind at all.",sun:6,wind:[0,0,0,0,0,0],wx:"autumn"},
+  {name:"Storm",text:"A storm rolls in over the new blocks.",sun:3,wind:[4,5,5,4,3,3],wx:"storm"},
+  {name:"Still night",text:"A hot, still night: no wind at all.",sun:6,wind:[0,0,0,0,0,0]},
+  {name:"Snow",text:"Snow again, and little sun.",sun:4,wind:[2,2,1,1,2,2],wx:"snow"},
+  {name:"Heavy storm",text:"A heavy storm and little sun.",sun:3,wind:[4,4,3,3,3,2],wx:"storm"}];
+const GRID0=2, GROW_EVERY=5;   // the city is a grid of blocks: 2 x 2, one more row and column every 5 nights
+// The city gets a little more chaotic every night, the same way in every game:
+// party hours (one row, one hour: each of its blocks uses one more), 1 on night 3 and one more every 2 nights;
+// and from night 5 the wind swings around the usual: up to ±1 an hour, ±1 more every 4 nights (calm nights stay calm).
+const PARTY_FROM=3, PARTY_EVERY=2, SWING_FROM=5, SWING_EVERY=4;
+const mix=(a,b)=>{ let x=Math.imul(a+1,2654435761)^Math.imul(b+1,40503); x^=x>>>15; x=Math.imul(x,2246822507); x^=x>>>13; x=Math.imul(x,3266489909); x^=x>>>16; return x>>>0; };
+const partiesOn=n=>n<PARTY_FROM?0:1+Math.floor((n-PARTY_FROM)/PARTY_EVERY), swingOn=n=>n<SWING_FROM?0:1+Math.floor((n-SWING_FROM)/SWING_EVERY);
+const PHASES=[];
+// night n+1: its weather, the size of the city, what stands in it, and its party hours
+function ensurePhase(n){ while(PHASES.length<=n){ const i=PHASES.length, nt=i+1; let w=i; while(w>=10) w-=5; const W=WEATHER[w];
+  const rows=GRID0+Math.floor(i/GROW_EVERY), grew=i>0&&i%GROW_EVERY===0, sw=swingOn(nt), calm=W.wind.every(x=>x===0);
+  const wind=W.wind.map((x,h)=>calm||!sw?x:Math.max(0,x+mix(nt,h)%(2*sw+1)-sw));
+  const cells=[]; for(let r=1;r<=rows;r++) for(let h=0;h<6;h++) cells.push([r,h]);
+  cells.sort((a,b)=>mix(nt,a[0]*10+a[1]+300)-mix(nt,b[0]*10+b[1]+300));
+  const party=cells.slice(0,Math.min(cells.length,partiesOn(nt))).sort((a,b)=>a[1]-b[1]||a[0]-b[0]);   // [row, hour index]
+  PHASES.push({name:W.name,text:grew?`The city grows a row and a column: ${rows} × ${rows} blocks. ${W.text}`:W.text,sun:W.sun,wind,swing:calm?0:sw,party,wx:W.wx||"clear",
+    rows,blocks:rows*rows,grew,has_lights:true,has_hospital:i>=1,has_factory:i>=2}); } return PHASES[n]; }
+// 1 where a row has a party in an hour: row 1's six hours, then row 2's, ... (what aityx reads as "parties")
+const partyFlags=P=>Array.from({length:P.rows*6},(_,k)=>P.party.some(([r,h])=>r===Math.floor(k/6)+1&&h===k%6)?1:0);
+ensurePhase(9);
 const START={panels:5,capacity:100,turbines:0};
-const BUILDS={panel:{name:"Solar panel",what:"More energy stored by day"},battery:{name:"Battery",what:"+30 storage for the night"},turbine:{name:"Wind turbine",what:"Adds the wind, every hour"}};
-const ITEMS={lights:"Streetlights",factory:"Factory",houses:"Houses"};
-const REC=window.OUTPOST_RECORDINGS||{}; if(REC.factory) REC.factory.label="Houses go dark first";
+const BUILDS={panel:{name:"Solar panel",what:"Stores 5 × sunlight by day"},battery:{name:"Battery",what:"+30 storage for the night"},turbine:{name:"Wind turbine",what:"Adds the wind, every hour"}};
+const PASS=55;   // approval needed at dawn to pass the night
+const FACTORY_STORAGE=4;   // battery storage gained for each hour the factory runs
+const ROOM={panel:15,turbine:7};   // the most the city has room for (batteries: no limit)
+const hasRoom=(k,city)=>!ROOM[k]||city[k+"s"]<ROOM[k];
+const firstBuild=city=>["panel","turbine","battery"].find(k=>hasRoom(k,city));
+const ITEMS={lights:"Streetlights",factory:"Factory"};
+const label=it=>ITEMS[it]||"Row "+it.slice(3);   // row1, row2, ...: a row of blocks
+const rowIds=n=>Array.from({length:n},(_,i)=>"row"+(i+1));
+// the player's list with the rows of tonight's city: a new row joins the others, just before the first of them
+function withRows(order,n){ const o=order.filter(it=>!/^row/.test(it)||+it.slice(3)<=n), have=o.filter(it=>/^row/.test(it)).length;
+  const add=rowIds(n).slice(have); if(!add.length) return o; const at=o.findIndex(it=>/^row/.test(it)); return at<0?[...o,...add]:[...o.slice(0,at),...add.reverse(),...o.slice(at)]; }
+const REC=window.OUTPOST_RECORDINGS||{};
 let REC_MODE=/record/i.test(location.hash+location.search);
 addEventListener("hashchange",()=>{REC_MODE=/record/i.test(location.hash+location.search);ui();});
 
 /* ---------- the decision: the night, hour by hour. Every number on the page comes from here ---------- */
-function decision(rules){
+// One list: the hospital first, then the player's list from the last to go dark to the first. Each hour, power goes
+// down the list, and nothing takes power that the ones before it will need in the hours left until morning, beyond
+// what the wind brings in those hours. Each row of blocks is a line in the list.
+const LOAD={hospital:"(if has_hospital then hospital_load else 0)",lights:"(if has_lights then lights_load else 0)",factory:"(if has_factory then factory_load else 0)"};
+const WHO=it=>({hospital:"the hospital",lights:"the streetlights",factory:"the factory"})[it]||"row "+it.slice(3);
+const HAS={hospital:"has_hospital",lights:"has_lights",factory:"has_factory"};
+const loadAt=(it,h)=>/^row/.test(it)?`rows * h${h}_${it}_use`:LOAD[it];   // what an item uses in night hour h
+function decision(rules,P){
   const n=(d,e,t="number")=>({type:t,desc:d,expr:String(e)});
-  const serve=[...rules.order].reverse(); // last to go dark is served first
+  const serve=["hospital",...[...rules.order].reverse()];   // the hospital, then the last to go dark first
+  const rows=rules.order.filter(it=>/^row/.test(it)).sort((a,b)=>a.slice(3)-b.slice(3));
+  const who=list=>list.map(WHO).join(", ");
   const D={
-    "panel_yield":n("Energy one panel stores per point of sunlight",4),"battery_step":n("Storage one battery adds",30),
-    "house_load":n("Energy one house uses per night hour",2),"lights_load":n("Energy the streetlights use per hour",3),
+    "panel_yield":n("Energy one panel stores per point of sunlight",5),"battery_step":n("Storage one battery adds",30),
+    "room_panels":n("Most solar panels the city has room for",ROOM.panel),"room_turbines":n("Most wind turbines the city has room for",ROOM.turbine),
+    "block_load":n("Energy one block uses per night hour",3),"party_extra":n("Energy one block uses on top in its row's party hour",1),"lights_load":n("Energy the streetlights use per hour",3),
     "hospital_load":n("Energy the hospital uses per hour",4),"factory_load":n("Energy the factory uses per hour",6),
-    "house_dark_penalty":n("Approval lost per house per hour in the dark",3),"lights_dark_penalty":n("Approval lost per hour of dark streetlights",1),
-    "factory_storage":n("Battery storage the city gains for each hour the factory runs",5),"pass_approval":n("Approval needed to pass the night",50),
-    "lights_off_after_midnight":n("Player rule: switch the streetlights off after midnight",rules.lightsMidnight,"boolean"),
-    "factory_at_night":n("Player rule: keep the factory running at night",rules.factoryNight,"boolean"),
-    "panels_now":{type:"number",desc:"Panels after today's build",expr:"panels + (if build = \"panel\" then 1 else 0)"},
-    "turbines_now":{type:"number",desc:"Turbines after today's build",expr:"turbines + (if build = \"turbine\" then 1 else 0)"},
+    "block_dark_penalty":n("Approval lost per block per hour in the dark",3),"lights_dark_penalty":n("Approval lost per hour of dark streetlights",2),
+    "factory_storage":n("Battery storage the city gains for each hour the factory runs",FACTORY_STORAGE),"pass_approval":n("Approval needed to pass the night",PASS),
+    "blocks":n("Blocks in the city: rows x rows","rows * rows"),
+    "panels_now":{type:"number",desc:"Panels after today's build, up to the room there is",expr:"min(room_panels, panels + (if build = \"panel\" then 1 else 0))"},
+    "turbines_now":{type:"number",desc:"Turbines after today's build, up to the room there is",expr:"min(room_turbines, turbines + (if build = \"turbine\" then 1 else 0))"},
     "capacity_now":{type:"number",desc:"Battery capacity after today's build",expr:"capacity + (if build = \"battery\" then battery_step else 0)"},
     "dusk_battery":{type:"number",desc:"Energy stored at dusk: what the panels made by day, up to capacity",expr:"min(capacity_now, panels_now * sun * panel_yield)"}
   };
+  // what one block of each row uses in each hour: more in that row's party hours
+  for(let h=1;h<=6;h++) rows.forEach(r=>{ D[`h${h}_${r}_use`]={type:"number",desc:`Energy one block of ${WHO(r)} uses in hour ${h}`,expr:`block_load + party_extra * parties[${(+r.slice(3)-1)*6+h}]`}; });
   for(let h=1;h<=6;h++){
     const p=`h${h}_`, prev=h===1?"dusk_battery":`h${h-1}_left`;
     D[p+"avail"]={type:"number",desc:`Energy available in night hour ${h}: battery plus wind`,expr:`${prev} + wind[${h}] * turbines_now`};
-    D[p+"hospital_on"]={type:"boolean",desc:`Hospital powered in hour ${h}. It is always served first`,expr:`has_hospital and ${p}avail >= hospital_load`};
-    let cur=`(${p}avail - (if ${p}hospital_on then hospital_load else 0))`;
+    let cur=p+"avail";
     serve.forEach((it,i)=>{
-      const k=`${p}s${i}`;
-      if(it==="lights"){
-        D[p+"lights_on"]={type:"boolean",desc:`Streetlights on in hour ${h}`,expr:`has_lights and ${h>3?"not(lights_off_after_midnight) and ":""}${cur} >= lights_load`};
-        D[k]={type:"number",desc:"Energy left after the streetlights",expr:`${cur} - (if ${p}lights_on then lights_load else 0)`};
-      } else if(it==="factory"){
-        const lightsNeed=k2=>`(if has_lights${k2>3?" and not(lights_off_after_midnight)":""} then lights_load else 0)`;
-        const need=k2=>`max(0, houses * house_load + (if has_hospital then hospital_load else 0) + ${lightsNeed(k2)} - wind[${k2}] * turbines_now)`;
-        const after=serve.slice(i+1), now=[];   // what is still served after the factory in this same hour
-        if(after.includes("houses")) now.push("houses * house_load");
-        if(after.includes("lights")) now.push(lightsNeed(h));
-        const later=Array.from({length:6-h},(_,q)=>need(h+q+1));
-        D[p+"reserve"]={type:"number",desc:"Energy the factory must leave for the houses, hospital and streetlights until morning",expr:[...now,...later].join(" + ")||"0"};
-        D[p+"factory_on"]={type:"boolean",desc:`Factory on in hour ${h}: it only uses spare power, never what the houses, hospital and streetlights will need before morning`,expr:`has_factory and factory_at_night and ${cur} - factory_load >= ${p}reserve`};
-        D[k]={type:"number",desc:"Energy left after the factory",expr:`${cur} - (if ${p}factory_on then factory_load else 0)`};
+      let res="0";
+      if(i&&h<6){ res=p+it+"_reserve";
+        D[res]={type:"number",desc:`Energy ${WHO(it)} must leave in hour ${h} for ${who(serve.slice(0,i))} until morning, beyond the wind`,expr:Array.from({length:6-h},(_,q)=>`max(0, ${serve.slice(0,i).map(x=>loadAt(x,h+q+1)).join(" + ")} - wind[${h+q+1}] * turbines_now)`).join(" + ")}; }
+      if(/^row/.test(it)){
+        D[p+it+"_lit"]={type:"number",desc:`Blocks of ${WHO(it)} with power in hour ${h}`,expr:`max(0, min(rows, floor((${cur} - ${res}) / ${p}${it}_use)))`};
+        D[p+"after_"+it]={type:"number",desc:`Energy left in hour ${h} after ${WHO(it)}`,expr:`${cur} - ${p}${it}_lit * ${p}${it}_use`};
       } else {
-        D[p+"houses_lit"]={type:"number",desc:`Houses with power in hour ${h}`,expr:`min(houses, floor(${cur} / house_load))`};
-        D[k]={type:"number",desc:"Energy left after the houses",expr:`${cur} - ${p}houses_lit * house_load`};
+        D[p+it+"_on"]={type:"boolean",desc:`${({hospital:"Hospital",lights:"Streetlights",factory:"Factory"})[it]} on in hour ${h}`,expr:`${HAS[it]} and ${cur} - ${it}_load >= ${res}`};
+        D[p+"after_"+it]={type:"number",desc:`Energy left in hour ${h} after ${WHO(it)}`,expr:`${cur} - (if ${p}${it}_on then ${it}_load else 0)`};
       }
-      cur=k;
+      cur=p+"after_"+it;
     });
     D[p+"left"]={type:"number",desc:`Energy stored after hour ${h}`,expr:`min(capacity_now, ${cur})`};
-    D[p+"approval"]={type:"number",desc:`Approval so far, after hour ${h}`,expr:`max(0, 100 - (${Array.from({length:h},(_,k)=>`(houses - h${k+1}_houses_lit)`).join(" + ")}) * house_dark_penalty - (${Array.from({length:h},(_,k)=>`(if h${k+1}_lights_wanted and not(h${k+1}_lights_on) then 1 else 0)`).join(" + ")}) * lights_dark_penalty)`};
-    D[p+"lights_wanted"]={type:"boolean",desc:`Streetlights should be on in hour ${h} under your rules`,expr:`has_lights${h>3?" and not(lights_off_after_midnight)":""}`};
+    D[p+"blocks_lit"]={type:"number",desc:`Blocks with power in hour ${h}`,expr:rows.map(r=>`${p}${r}_lit`).join(" + ")};
+    D[p+"lights_dark"]={type:"number",desc:`1 if the streetlights were dark in hour ${h}`,expr:`if has_lights and not(${p}lights_on) then 1 else 0`};
+    D[p+"approval"]={type:"number",desc:`Approval so far, after hour ${h}`,expr:`max(0, 100 - (${Array.from({length:h},(_,k)=>`(blocks - h${k+1}_blocks_lit)`).join(" + ")}) * block_dark_penalty - (${Array.from({length:h},(_,k)=>`h${k+1}_lights_dark`).join(" + ")}) * lights_dark_penalty)`};
   }
   const H=[1,2,3,4,5,6];
   Object.assign(D,{
-    "dark_house_hours":{type:"number",desc:"House-hours spent in the dark",expr:H.map(h=>`(houses - h${h}_houses_lit)`).join(" + ")},
-    "dark_light_hours":{type:"number",desc:"Hours the streetlights should have been on but were dark",expr:H.map(h=>`(if h${h}_lights_wanted and not(h${h}_lights_on) then 1 else 0)`).join(" + ")},
+    "dark_block_hours":{type:"number",desc:"Block-hours spent in the dark",expr:H.map(h=>`(blocks - h${h}_blocks_lit)`).join(" + ")},
+    "dark_light_hours":{type:"number",desc:"Hours the streetlights were dark",expr:H.map(h=>`h${h}_lights_dark`).join(" + ")},
     "hospital_failed":{type:"boolean",desc:"Did the hospital go dark at any hour?",expr:`has_hospital and not(${H.map(h=>`h${h}_hospital_on`).join(" and ")})`},
-    "factory_all_night":{type:"boolean",desc:"Did the factory run every hour?",expr:`has_factory and factory_at_night and ${H.map(h=>`h${h}_factory_on`).join(" and ")}`},
     "factory_hours":{type:"number",desc:"Hours the factory ran tonight",expr:H.map(h=>`(if h${h}_factory_on then 1 else 0)`).join(" + ")},
-    "approval":{type:"number",desc:"City approval at dawn, 0 to 100",expr:"max(0, min(100, 100 - dark_house_hours * house_dark_penalty - dark_light_hours * lights_dark_penalty))"},
+    "approval":{type:"number",desc:"City approval at dawn, 0 to 100",expr:"max(0, min(100, 100 - dark_block_hours * block_dark_penalty - dark_light_hours * lights_dark_penalty))"},
     "passed":{type:"boolean",desc:"The city made it: the hospital never went dark and approval stayed at or above the bar",expr:"not(hospital_failed) and approval >= pass_approval"},
-    "stars":{type:"number",desc:"Stars for the night",table:[["passed","approval","=> number","# why"],["false","-","0","The night was lost."],["-",">= 90","3","Almost nobody noticed the night."],["-",">= 70","2","Some houses went dark, but the city coped."],["-","-","1","The city made it, barely."]]},
-    "hours":{type:["Hour"],desc:"Each night hour, for drawing",expr:"["+H.map(h=>`{hour: ${h}, available: h${h}_avail, hospital_on: h${h}_hospital_on, lights_on: h${h}_lights_on, factory_on: h${h}_factory_on, houses_lit: h${h}_houses_lit, battery: h${h}_left, approval: h${h}_approval}`).join(", ")+"]"},
+    "stars":{type:"number",desc:"Stars for the night",table:[["passed","approval","=> number","# why"],["false","-","0","The night was lost."],["-",">= 90","3","Almost nobody noticed the night."],["-",">= 70","2","Some blocks went dark, but the city coped."],["-","-","1","The city made it, barely."]]},
+    "hours":{type:["Hour"],desc:"Each night hour, for drawing",expr:"["+H.map(h=>`{hour: ${h}, available: h${h}_avail, hospital_on: h${h}_hospital_on, lights_on: h${h}_lights_on, factory_on: h${h}_factory_on, blocks_lit: h${h}_blocks_lit, battery: h${h}_left, approval: h${h}_approval}`).join(", ")+"]"},
+    "lit_by_row":{type:["RowHour"],desc:"Blocks with power in each row, each hour, for drawing",expr:"["+H.flatMap(h=>rows.map(r=>`{hour: ${h}, row: ${r.slice(3)}, lit: h${h}_${r}_lit}`)).join(", ")+"]"},
     "city_next":{type:"City",desc:"What the city keeps for the next night",expr:"{panels: panels_now, capacity: capacity_now + factory_hours * factory_storage, turbines: turbines_now}"},
-    "lines":{type:["Line"],desc:"The night, line by line, with the rule behind each",expr:"[{label: \"Battery at dusk\", value: dusk_battery, why: string(panels_now) + \" panels x sunlight \" + string(sun) + \" x \" + string(panel_yield) + \", up to \" + string(capacity_now)}, {label: \"Wind over the night\", value: (wind[1] + wind[2] + wind[3] + wind[4] + wind[5] + wind[6]) * turbines_now, why: string(turbines_now) + \" turbines\"}, {label: \"House-hours in the dark\", value: dark_house_hours, why: \"Each costs \" + string(house_dark_penalty) + \" approval\"}, {label: \"Streetlight hours in the dark\", value: dark_light_hours, why: if lights_off_after_midnight then \"Your rule turns them off after midnight, that is not counted\" else \"Each costs \" + string(lights_dark_penalty) + \" approval\"}, {label: \"Factory hours\", value: factory_hours, why: if factory_at_night then \"On spare power only. +\" + string(factory_hours * factory_storage) + \" battery storage for the next nights\" else \"Your rule keeps it off at night\"}, {label: \"Hospital\", value: if hospital_failed then 0 else 1, why: if has_hospital then (if hospital_failed then \"It went dark. The night is lost\" else \"Always served first, it stayed on\") else \"No hospital yet\"}, {label: \"Approval at dawn\", value: approval, why: \"You need \" + string(pass_approval) + \" to pass, 90 for three stars\"}]"}
+    "lines":{type:["Line"],desc:"The night, line by line, with the rule behind each",expr:"[{label: \"Battery at dusk\", value: dusk_battery, why: string(panels_now) + \" panels x sunlight \" + string(sun) + \" x \" + string(panel_yield) + \", up to \" + string(capacity_now)}, {label: \"Wind over the night\", value: (wind[1] + wind[2] + wind[3] + wind[4] + wind[5] + wind[6]) * turbines_now, why: (if turbines_now = 1 then \"1 turbine\" else string(turbines_now) + \" turbines\")}, {label: \"Block-hours in the dark\", value: dark_block_hours, why: string(blocks) + \" blocks; each dark hour costs \" + string(block_dark_penalty) + \" approval\"}, {label: \"Streetlight hours in the dark\", value: dark_light_hours, why: \"Each costs \" + string(lights_dark_penalty) + \" approval\"}, {label: \"Factory hours\", value: factory_hours, why: if has_factory then \"Only when the hospital and what is below it on your list have their power until morning. +\" + string(factory_hours * factory_storage) + \" battery storage for the next nights\" else \"No factory yet\"}, {label: \"Hospital\", value: if hospital_failed then 0 else 1, why: if has_hospital then (if hospital_failed then \"It went dark. The night is lost\" else \"Served first, with its power kept until morning: it stayed on\") else \"No hospital yet\"}, {label: \"Approval at dawn\", value: approval, why: \"You need \" + string(pass_approval) + \" to pass, 90 for three stars\"}]"}
   });
-  // order rule shown in the model, for reading
-  D["off_first"]={type:"string",desc:"Player rule: what goes dark first when power runs short",expr:`"${rules.order.map(i=>ITEMS[i]).join(", then ")}"`};
+  // the player's list, shown in the model for reading
+  D["off_first"]={type:"string",desc:"Player rule: what goes dark first when power runs short",expr:`"${rules.order.filter(it=>it!=="factory"||!P||P.has_factory).map(label).join(", then ")}"`};
   return {"name":"OUTPOST · Mission 02 · How many nights",
-    "types":{"Hour":{"hour":"number","available":"number","hospital_on":"boolean","lights_on":"boolean","factory_on":"boolean","houses_lit":"number","battery":"number","approval":"number"},
+    "types":{"Hour":{"hour":"number","available":"number","hospital_on":"boolean","lights_on":"boolean","factory_on":"boolean","blocks_lit":"number","battery":"number","approval":"number"},
+      "RowHour":{"hour":"number","row":"number","lit":"number"},
       "City":{"panels":"number","capacity":"number","turbines":"number"},"Line":{"label":"string","value":"number","why":"string"}},
     "inputs":{
-      "phase":{"type":"number > 0","desc":"Which night, 1 to 5","from":"game"},
-      "houses":{"type":"number >= 0","desc":"Houses in the city tonight; from night 6 this also counts each new public building, which uses as much as a house","from":"phase"},
+      "phase":{"type":"number > 0","desc":"Which night, from 1","from":"game"},
+      "rows":{"type":"number > 0","desc":"Rows of blocks tonight; the city is rows x rows blocks, one more row and column every 5 nights","from":"phase"},
       "has_lights":{"type":"boolean","desc":"The city has streetlights","from":"phase"},
       "has_hospital":{"type":"boolean","desc":"The city has a hospital","from":"phase"},
       "has_factory":{"type":"boolean","desc":"The city has a factory","from":"phase"},
       "sun":{"type":"number >= 0","desc":"Sunlight during the day, 0 to 10","from":"phase"},
       "wind":{"type":["number"],"desc":"Wind for each of the 6 night hours, energy per turbine","from":"phase"},
+      "parties":{"type":["number"],"desc":"Party hours: 1 where a row has a party in an hour, row 1's six hours, then row 2's, and so on","from":"phase"},
       "panels":{"type":"number >= 0","desc":"Solar panels before today's build","from":"city"},
       "capacity":{"type":"number >= 0","desc":"Battery capacity before today's build","from":"city"},
       "turbines":{"type":"number >= 0","desc":"Wind turbines before today's build","from":"city"},
       "build":{"type":"none|panel|battery|turbine","desc":"What the player builds today","from":"player"}},
     "decisions":D};
 }
-
+// The recorded games: a build and the player's list for each night, played on aityx with #record.
+// A list is written in letters, first to go dark first: L streetlights, F factory, R every row of blocks (row 1 first).
+const expandList=(code,n)=>code.split("").flatMap(c=>c==="L"?["lights"]:c==="F"?["factory"]:rowIds(n));
+const plan=s=>s.split(" ").map(x=>{ const [b,code]=x.split("/"); return [{p:"panel",b:"battery",t:"turbine"}[b],code]; });
+const planNight=(g,ph)=>{ const [build,code]=g.plan[ph]; return [build,{order:expandList(code,ensurePhase(ph).rows)}]; };
+const PLANS={
+  best:{label:"Longest game",plan:plan("p/LFR b/LFR t/LFR t/LFR p/LFR p/LRF p/LFR p/LRF t/LFR t/LFR t/LFR t/LFR b/LFR p/LFR")},
+  turbines:{label:"Only wind turbines",plan:plan("t/LFR t/LFR t/LFR t/LFR t/LFR t/LFR")},
+  rhythm:{label:"A turbine, a panel, a battery",plan:plan("t/FLR p/FLR b/FLR t/FLR p/FLR b/FLR t/FLR p/FLR b/FLR t/FLR p/FLR")},
+  homes:{label:"Homes go dark first",plan:plan("p/RLF p/RLF p/RLF")}};
 /* ---------- state ---------- */
 /* ---------- the aityx key, as in every aityx demo (packages/aityx_web) ----------
    1. The user's key, set, changed or forgotten in this page's own small form (the key strip), or on the demos
@@ -145,7 +185,7 @@ function changeKey(on){
   if(on){ $("keystrip").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"center"}); $("keyin").focus({preventScroll:true}); }
 }
 // Forget key: out of the browser, for every aityx demo; then the dev key, or the recorded games.
-function forgetKey(){ for(const s of ["sessionStorage","localStorage"]){ try{ window[s].removeItem("aityx.key"); window[s].removeItem("aityx.url"); }catch(_){} } changeKey(false); checkKey(); }
+function forgetKey(){ for(const s of ["sessionStorage","localStorage"]){ try{ window[s].removeItem("aityx.key"); window[s].removeItem("aityx.url"); }catch(_){} } changeKey(false); checkKey("again"); }
 // The URL as typed, as the demos page takes it: the default when empty, else https on a host under aityx.ai
 // (all this page's content security policy lets it reach), no trailing slash. Null when it isn't one.
 function cleanUrl(t){ t=String(t||"").trim(); if(!t) return DEFAULT_URL; let u; try{ u=new URL(t); }catch(_){ return null; }
@@ -170,32 +210,52 @@ async function saveKey(e){
     try{ for(const s of ["sessionStorage","localStorage"]){ try{ window[s].removeItem("aityx.key"); window[s].removeItem("aityx.url"); }catch(_){} }
       localStorage.setItem("aityx.key",key); if(url!==DEFAULT_URL) localStorage.setItem("aityx.url",url); }
     catch(_){ return say("aityx accepts the key, but this browser could not save it."); }
-    $("keyin").value=""; $("urlin").value=DEFAULT_URL; document.body.classList.remove("keychange"); checkKey();
+    $("keyin").value=""; $("urlin").value=DEFAULT_URL; document.body.classList.remove("keychange"); checkKey("again");
   } finally{ savingKey=false; $("keysave").disabled=false; $("keysave").textContent="Save"; }
 }
 // the header's way back to the demos page: not shown embedded, where the user stays on the page around the app
 if(EMBED) document.getElementById("demoslink").hidden=true;
 const V=(a,k)=>{const x=a&&a[k]; if(x==null) return undefined; if(typeof x!=="object"||Array.isArray(x)) return x; for(const f of ["value","choice","number","date","noul","level","score"]) if(f in x) return x[f]; return x;};
-let bestNights=0; try{ bestNights=+localStorage.getItem("outpost.nights.survived")||0; }catch(_){}
-const RULES_V=2; // v2: the factory runs on spare power only and adds battery storage
-const RUNORDER=["perfect","careful","fstop","factory"];
-const RUNTITLE={perfect:"Three stars every night",careful:"Careful mayor",fstop:"Factory on at night",factory:"Houses go dark first"};
-const RUNINFO={perfect:"Picks every build and rule to get three stars each night.",
-  careful:"Plays it safe: the factory stays off at night, the streetlights go off after midnight from night 4, and it builds mostly wind turbines.",
-  fstop:"Same builds as the careful mayor, with the factory on at night. It runs on spare power only and adds battery storage.",
-  factory:"Puts the houses first in line to go dark and builds only solar panels."};
-const freshRules=()=>({order:["lights","factory","houses"],lightsMidnight:false,factoryNight:true});
-let G, RP={run:RUNORDER.find(k=>REC[k])||null,timer:0,phase:0,hour:-1,hold:1};
-function newGame(){ G={phase:0,city:{...START},start:{...START},build:"panel",rules:freshRules(),stars:[],state:"plan",a:null,hour:-1,timer:0,busy:false}; }
+let bestNights=0; try{ bestNights=+localStorage.getItem("outpost.nights.survived.v5")||0; }catch(_){}
+const RULES_V=5; // v5: party hours and wind swings that grow night by night; v4: the city is a grid of blocks that grows every 5 nights, each row a line in the list
+const RUNORDER=Object.keys(PLANS);
+const RUNTITLE=Object.fromEntries(RUNORDER.map(k=>[k,PLANS[k].label]));
+const RUNINFO={best:"The longest game with the rows kept together in the list, and the most stars in it, found by trying every build and every such list. It builds all three, each when the forecast asks for it.",
+  turbines:"Builds nothing but wind turbines. Fine in the storms, but the first calm night, with no wind at all, finds too little stored: five panels cannot fill the battery.",
+  rhythm:"Builds a turbine, a panel and a battery in turn, whatever the forecast says, with the factory first to go dark.",
+  homes:"Puts every row of blocks first in line to go dark, and builds only panels. From night 3 the factory and the streetlights take the power the homes needed."};
+const freshRules=()=>({order:["lights","factory",...rowIds(GRID0)]});
+let G, RP={run:RUNORDER.find(k=>REC[k])||null,timer:0,phase:0,hour:-1,hold:0};
+function newGame(){ G={phase:0,city:{...START},start:{...START},build:"panel",rules:freshRules(),stars:[],state:"plan",a:null,hour:-1,timer:0,busy:false,eggOdds:0,egg:null,eggBag:[],best0:bestNights}; }
+// Easter eggs: just for fun, drawn on the map and never sent to aityx, so they change no number in the game.
+// Each night the chance of one grows by 10 points (10% the first night); when one shows, the chance starts again from zero.
+const EGGS={
+  money:"You made a trillion dollars. No use in the game, but we hope you are happy.",
+  lizard:"A giant lizard climbs out of the pond and breathes fire on the barn. Five heroes in coloured suits run the other way. The barn will be fine by morning. Probably.",
+  ufo:"A flying saucer borrows a cow from the barn field. It promises to bring it back.",
+  carts:"Residents race shopping carts down the main road at 2 AM. Nobody wins.",
+  conga:"Ten residents dance a conga line down the side road. Nobody remembers who started it.",
+  diamond:"A resident walks around with a green diamond over their head. Nobody asks.",
+  llama:"A llama crosses town. The splines are now fully reticulated."};
+const eggChance=()=>Math.min(100,(G.eggOdds||0)+10);
+function rollEgg(){
+  G.eggOdds=eggChance(); G.egg=null;
+  if(Math.random()*100<G.eggOdds){ if(!G.eggBag||!G.eggBag.length) G.eggBag=Object.keys(EGGS).sort(()=>Math.random()-.5); G.egg=G.eggBag.pop(); G.eggOdds=0; }
+}
+function showEgg(on){ const el=$("egg"); if(!el) return; const t=on&&G.egg?EGGS[G.egg]:"";
+  if(!t){ el.hidden=true; el.dataset.egg=""; return; }
+  if(el.dataset.egg===G.egg+G.phase&&!el.hidden) return;
+  el.dataset.egg=G.egg+G.phase; el.innerHTML=`<div class="k">Meanwhile, in town</div><div class="s">${esc(t)}</div>`; el.hidden=false; }
 newGame();
 
 /* ---------- aityx ---------- */
-function stateFor(ph,city,build){ const P=PHASES[ph]; return {phase:ph+1,houses:P.houses,has_lights:P.has_lights,has_hospital:P.has_hospital,has_factory:P.has_factory,sun:P.sun,wind:P.wind,panels:city.panels,capacity:city.capacity,turbines:city.turbines,build}; }
+function stateFor(ph,city,build){ const P=ensurePhase(ph); return {phase:ph+1,rows:P.rows,has_lights:P.has_lights,has_hospital:P.has_hospital,has_factory:P.has_factory,sun:P.sun,wind:P.wind,parties:partyFlags(P),panels:city.panels,capacity:city.capacity,turbines:city.turbines,build}; }
 async function callNight(ph,city,build,rules){
-  const body={decision:decision(rules),state:stateFor(ph,city,build)};
+  const body={decision:decision(rules,ensurePhase(ph)),state:stateFor(ph,city,build)};
   const c=LIVE.conn;
-  const res=await fetch(c.systemone,{method:"POST",headers:headersFor(c),body:JSON.stringify(body)});
-  const data=await res.json().catch(()=>null);
+  const ctl=new AbortController(), to=setTimeout(()=>ctl.abort(),30000); let res, data;   // 30 s for the call and its body
+  try{ res=await fetch(c.systemone,{method:"POST",signal:ctl.signal,headers:headersFor(c),body:JSON.stringify(body)}); data=await res.json().catch(e=>{ if(e.name==="AbortError") throw e; return null; }); }
+  finally{ clearTimeout(to); }
   if(data&&c.key&&JSON.stringify(data).includes(c.key)) throw Error("Unexpected response.");
   const err=!res.ok?(data&&(data.detail||data.title))||`HTTP ${res.status}`:data&&data.decision_error?(data.decision_error.message||data.decision_error.code):!data||!data.answers?"no answers":null;
   return {req:body,res:data,status:res.status,err};
@@ -206,10 +266,12 @@ function dropLive(){ if(!LIVE.conn) return; LIVE.conn=null; clearInterval(G.time
 // The check the status light makes in every aityx demo: POST {} to systemone. aityx checks the key first,
 // so a working key gets 400 invalid_request and no model runs; a bad one, 401.
 let checking=null, lastCheck=0;
-function checkKey(){
-  if(checking) return checking;
+// how: "again" (the key changed: a check already running is followed by a new one), "quiet" (back to this tab:
+// a page that is live, or has no key, doesn't flip to "Checking…" while it checks)
+function checkKey(how){
+  if(checking){ if(how!=="again") return checking; setConn("checking"); return checking.then(()=>checkKey(),()=>checkKey()); }
   return checking=(async()=>{ try{
-    lastCheck=Date.now(); setConn("checking");
+    lastCheck=Date.now(); if(!(how==="quiet"&&(CONN.state==="ok"||CONN.state==="none"))) setConn("checking");
     const c=await resolveConn();
     if(!c){ dropLive(); setConn("none"); return; }
     const same=LIVE.conn&&LIVE.conn.systemone===c.systemone&&LIVE.conn.key===c.key;
@@ -221,8 +283,9 @@ function checkKey(){
     const str=k=>data&&typeof data[k]==="string"&&(!c.key||!data[k].includes(c.key))?data[k].slice(0,160):"";
     const code=str("code"), detail=str("detail"), said=`HTTP ${res.status}${detail?": "+detail:""}`;
     if(res.status===400&&code==="invalid_request"){
-      LIVE.conn=c; setConn("ok",`Live mode is ready, on ${c.whose}: your nights run on aityx.`);
-      if(!same){ stopReplay(); newGame(); drawPlan(); setBanner("",""); $("result").textContent=""; note("Connected. Night 1: build something, check your rules, start the night.","ok"); ui(); }
+      if(same) Object.assign(LIVE.conn,c); else LIVE.conn=c;   // the same key: the same object, so a night that is running is not taken for stale
+      setConn("ok",`Live mode is ready, on ${c.whose}: your nights run on aityx.`);
+      if(!same){ clearInterval(G.timer); stopReplay(); newGame(); drawPlan(); setBanner("",""); $("result").textContent=""; note("Connected. Night 1: build something, check your rules, start the night.","ok"); ui(); }
       return; }
     if(res.status===401||res.status===403){ dropLive(); setConn("invalid",c.source==="user"?`aityx answered ${said}: set a new key here.`:`aityx did not accept the dev key (${said}).`); return; }
     if(!same) dropLive();
@@ -235,14 +298,14 @@ async function startNight(){
   G.busy=true; ui(); note("aityx is running the night…");
   // Start over, a new key or a key gone while aityx answers: G or the connection is another one, and the answer is dropped.
   const game=G, conn=LIVE.conn, stale=()=>G!==game||LIVE.conn!==conn;
-  let r; try{ r=await callNight(G.phase,G.city,G.build,G.rules); }catch(e){ game.busy=false; if(stale()) return; note("Couldn't reach aityx. Check your connection, then start the night again.","warn"); setConn("error","Couldn't reach aityx on the last night. Start the night again to retry."); return; }
-  game.busy=false; if(stale()) return;
+  let r; try{ r=await callNight(G.phase,G.city,G.build,G.rules); }catch(e){ game.busy=false; if(stale()){ if(G===game){ note(""); ui(); } return; } note(e.name==="AbortError"?"aityx did not answer in 30 s. Start the night again.":"Couldn't reach aityx. Check your connection, then start the night again.","warn"); setConn("error","Couldn't reach aityx on the last night. Start the night again to retry."); return; }
+  game.busy=false; if(stale()){ if(G===game){ note(""); ui(); } return; }
   showCall(r.req,r.res,r.status);
-  if(r.status===401||r.status===403){ dropLive(); note("aityx stopped accepting this key. Set a new one on the demos page to keep playing live.","warn"); setConn("invalid","aityx stopped accepting this key. Set a new one on the demos page to keep playing live."); showTab("play"); return; }
+  if(r.status===401||r.status===403){ dropLive(); note("aityx stopped accepting this key. Set a new one here to keep playing live.","warn"); setConn("invalid","aityx stopped accepting this key. Set a new one here to keep playing live."); showTab("play"); return; }
   if(!r.res&&r.status>=500){ note(`aityx couldn't run this night (HTTP ${r.status}).`,"warn"); setConn("error",`aityx answered HTTP ${r.status}. Start the night again to retry.`); return; }
   if(r.err){ note(`aityx couldn't run this night: ${r.err}`,"warn"); ui(); return; }
   if(CONN.state!=="ok") CONN.state="ok";
-  G.a=r.res.answers; G.state="night"; G.hour=-1; note("");
+  G.a=r.res.answers; G.state="night"; G.hour=-1; note(""); rollEgg();
   G.timer=setInterval(tick,2000); tick();
 }
 function tick(){
@@ -255,30 +318,28 @@ function endNight(){
   drawMorning(G.phase,a); // daylight returns when the night ends (drawing only)
   G.state=ok?"won":"lost"; renderReceipt(a);
   if(ok){ G.stars[G.phase]=Math.max(G.stars[G.phase]||0,st); G.city=V(a,"city_next");
+    if(live()){ const s=G.stars.filter(x=>x!=null).length; if(s>bestNights){ bestNights=s; try{localStorage.setItem("outpost.nights.survived.v5",s);}catch(_){} } }   // the best is kept night by night, so Start over doesn't drop it
     $("result").innerHTML=`Night ${G.phase+1} survived <span class="stars">${"★".repeat(st)}${"☆".repeat(3-st)}</span> Approval ${Math.round(V(a,"approval"))}%.`;
     setBanner("ok",`Morning · the city made it`);
     if(live()){ clearTimeout(nextDay.t); nextDay.t=setTimeout(nextDay,3200); }   // the next day starts on its own
   } else {
     $("result").innerHTML=`Night ${G.phase+1}: the city went dark. ${V(a,"hospital_failed")?"The hospital lost power.":`Approval fell to ${Math.round(V(a,"approval"))}%.`} It survived ${G.phase} night${G.phase===1?"":"s"}.`;
     setBanner("out",V(a,"hospital_failed")?"Blackout at the hospital":"The city lost faith in you");
-    setTimeout(()=>gameOver(G.phase,false),900);
+    { const g=G, n=G.phase; setTimeout(()=>{ if(G===g) gameOver(n,false); },900); }
   }
   ui();
 }
 async function recordAll(){
   if(!live()) return;
-  const games={careful:{label:"Careful mayor",plan:[["battery", {"order": ["lights", "factory", "houses"], "lightsMidnight": false, "factoryNight": false}], ["turbine", {"order": ["lights", "factory", "houses"], "lightsMidnight": false, "factoryNight": false}], ["turbine", {"order": ["lights", "factory", "houses"], "lightsMidnight": false, "factoryNight": false}], ["turbine", {"order": ["lights", "factory", "houses"], "lightsMidnight": true, "factoryNight": false}], ["panel", {"order": ["lights", "factory", "houses"], "lightsMidnight": true, "factoryNight": false}], ["turbine", {"order": ["lights", "factory", "houses"], "lightsMidnight": true, "factoryNight": false}], ["panel", {"order": ["lights", "factory", "houses"], "lightsMidnight": true, "factoryNight": false}], ["turbine", {"order": ["lights", "factory", "houses"], "lightsMidnight": true, "factoryNight": false}], ["turbine", {"order": ["lights", "factory", "houses"], "lightsMidnight": true, "factoryNight": false}], ["turbine", {"order": ["lights", "factory", "houses"], "lightsMidnight": true, "factoryNight": false}], ["panel", {"order": ["lights", "factory", "houses"], "lightsMidnight": true, "factoryNight": false}], ["panel", {"order": ["lights", "factory", "houses"], "lightsMidnight": true, "factoryNight": false}]]},
-    perfect:{label:"Three stars every night",plan:[["battery", {"order": ["lights", "factory", "houses"], "lightsMidnight": false, "factoryNight": false}], ["turbine", {"order": ["lights", "factory", "houses"], "lightsMidnight": false, "factoryNight": false}], ["turbine", {"order": ["lights", "factory", "houses"], "lightsMidnight": false, "factoryNight": false}], ["turbine", {"order": ["lights", "factory", "houses"], "lightsMidnight": false, "factoryNight": false}], ["panel", {"order": ["lights", "factory", "houses"], "lightsMidnight": true, "factoryNight": false}], ["turbine", {"order": ["lights", "factory", "houses"], "lightsMidnight": true, "factoryNight": false}], ["panel", {"order": ["lights", "factory", "houses"], "lightsMidnight": false, "factoryNight": false}], ["battery", {"order": ["lights", "factory", "houses"], "lightsMidnight": true, "factoryNight": false}], ["panel", {"order": ["lights", "factory", "houses"], "lightsMidnight": true, "factoryNight": false}]]},
-    fstop:{label:"Factory on at night",plan:[["battery", {"order": ["factory", "lights", "houses"], "lightsMidnight": false, "factoryNight": true}], ["turbine", {"order": ["factory", "lights", "houses"], "lightsMidnight": false, "factoryNight": true}], ["turbine", {"order": ["factory", "lights", "houses"], "lightsMidnight": false, "factoryNight": true}], ["turbine", {"order": ["factory", "lights", "houses"], "lightsMidnight": true, "factoryNight": true}], ["panel", {"order": ["factory", "lights", "houses"], "lightsMidnight": true, "factoryNight": true}], ["turbine", {"order": ["factory", "lights", "houses"], "lightsMidnight": true, "factoryNight": true}], ["panel", {"order": ["factory", "lights", "houses"], "lightsMidnight": true, "factoryNight": true}], ["turbine", {"order": ["factory", "lights", "houses"], "lightsMidnight": true, "factoryNight": true}], ["turbine", {"order": ["factory", "lights", "houses"], "lightsMidnight": true, "factoryNight": true}], ["turbine", {"order": ["factory", "lights", "houses"], "lightsMidnight": true, "factoryNight": true}], ["panel", {"order": ["factory", "lights", "houses"], "lightsMidnight": true, "factoryNight": true}], ["panel", {"order": ["factory", "lights", "houses"], "lightsMidnight": true, "factoryNight": true}]]},
-    factory:{label:"Houses go dark first",plan:[["panel",{order:["houses","lights","factory"],lightsMidnight:false,factoryNight:true}],["panel",{order:["houses","lights","factory"],lightsMidnight:false,factoryNight:true}]]}};
+  const games=PLANS;
   // only the games that are not embedded yet; the file still carries all of them
   const missing=Object.keys(games).filter(k=>!REC[k]||REC[k].rv!==RULES_V), todo=missing.length?missing:Object.keys(games);
   const out=Object.fromEntries(Object.entries(REC).filter(([k])=>games[k]&&!todo.includes(k))), when=new Date().toLocaleDateString("en-CA");
   for(const [k,g] of Object.entries(games).filter(([k])=>todo.includes(k))){
     let city={...START}; const nights=[];
     for(let ph=0;ph<g.plan.length;ph++){
-      const [build,rules]=g.plan[ph]; ensurePhase(ph); note(`Recording "${g.label}", night ${ph+1}…`);
-      const r=await callNight(ph,city,build,rules);
+      const [build,rules]=planNight(g,ph); note(`Recording "${g.label}", night ${ph+1}…`);
+      let r; try{ r=await callNight(ph,city,build,rules); }catch(e){ note(`Recording stopped on "${g.label}", night ${ph+1}: aityx did not answer.`,"warn"); return; }
       if(r.err){ note(`Recording stopped on "${g.label}", night ${ph+1}: ${r.err}`,"warn"); return; }
       nights.push({build,rules,req:r.req,res:r.res});
       if(!V(r.res.answers,"passed")) break;
@@ -297,18 +358,18 @@ function demoPick(night,prev,done){
   const box=$("demopick"), gh=$("ghost"), wrap=box, P=PHASES[RP.phase]||{}, r=night.rules, p=prev||freshRules();
   if(calm()){ done(); return; }
   const ord=o=>o.filter(i=>i!=="factory"||P.has_factory);
-  const rules=(o,lm,fn,mv)=>`<span class="lab">Night rules · off first</span><span class="dpo">${ord(o).map(i=>`<span class="${i===mv?"moved":""}">${ITEMS[i]}</span>`).join("›")}</span><span class="dpt ${lm?"on":""}" id="dplm"><i></i>Streetlights off after midnight</span>`+(P.has_factory?`<span class="dpt ${fn?"on":""}" id="dpfn"><i></i>Factory at night</span>`:"");
+  const rules=(o,mv=[])=>`<span class="lab">Night rules · off first</span><span class="dpo">${ord(o).map(i=>`<span class="${mv.includes(i)?"moved":""}">${label(i)}</span>`).join("›")}</span>`;
   $("dpbuild").innerHTML=$("buildbar").innerHTML; $("dpbuild").querySelectorAll("button").forEach(b=>{ b.disabled=false; b.setAttribute("aria-pressed","false"); b.tabIndex=-1; });
-  $("dprules").innerHTML=rules(p.order,p.lightsMidnight,p.factoryNight);
+  $("dprules").innerHTML=rules(p.order);
   box.classList.remove("out"); box.hidden=false; gh.hidden=false;
   const W=wrap.getBoundingClientRect(); gh.style.transition="none"; gh.style.transform=`translate(${W.width*.85}px,-140px)`; gh.getBoundingClientRect(); gh.style.transition="";
   const to=el=>{ if(!el) return; const a=el.getBoundingClientRect(), w=wrap.getBoundingClientRect(); gh.style.transform=`translate(${a.left-w.left+a.width*.5}px,${a.top-w.top+a.height*.55}px)`; };
   const tap=()=>{ gh.classList.remove("tap"); void gh.getBoundingClientRect(); gh.classList.add("tap"); };
   const steps=[];
-  const ordChanged=ord(p.order).join()!==ord(r.order).join(), mv=ordChanged?ord(r.order)[0]:null;
-  if(ordChanged) steps.push([()=>to([...$("dprules").querySelectorAll(".dpo span")][ord(p.order).indexOf(mv)]),()=>{ $("dprules").innerHTML=rules(r.order,p.lightsMidnight,p.factoryNight,mv); }]);
-  if(!!r.lightsMidnight!==!!p.lightsMidnight) steps.push([()=>to($("dplm")),()=>$("dplm").classList.toggle("on")]);
-  if(P.has_factory&&!!r.factoryNight!==!!p.factoryNight) steps.push([()=>to($("dpfn")),()=>$("dpfn").classList.toggle("on")]);
+  const po=ord(p.order), ro=ord(r.order), ordChanged=po.join()!==ro.join();
+  const pc=po.filter(x=>ro.includes(x)), rc=ro.filter(x=>po.includes(x)), far=rc.reduce((m,x)=>Math.abs(rc.indexOf(x)-pc.indexOf(x))>Math.abs(rc.indexOf(m)-pc.indexOf(m))?x:m,rc[0]);
+  const mv=ordChanged?[...(pc.join()!==rc.join()?[far]:[]),...ro.filter(x=>!po.includes(x))]:[];   // the item that moved furthest, then any row that joined
+  if(ordChanged) steps.push([()=>{ const ch=[...$("dprules").querySelectorAll(".dpo span")]; to(ch[po.indexOf(mv[0])]||ch[ch.length-1]); },()=>{ $("dprules").innerHTML=rules(r.order,mv); }]);
   steps.push([()=>to($("dpbuild").querySelector(`[data-build="${night.build}"]`)),()=>{ const b=$("dpbuild").querySelector(`[data-build="${night.build}"]`); if(b) b.setAttribute("aria-pressed","true"); }]);
   steps.push([()=>to($("dpbuild").querySelector("[data-go]")),()=>{}]);
   let i=0, t=0;
@@ -325,16 +386,16 @@ function rTick(){
   if(RP.hour<0&&!RP.picked){ const nt=run.nights[RP.phase], pv=RP.phase?run.nights[RP.phase-1].rules:null; if(nt){ RP.picking=true; RP.picked=true; demoPick(nt,pv,()=>{ RP.picking=false; if(RP.timer){ clearInterval(RP.timer); RP.timer=setInterval(()=>{ if(!rTick()) stopReplay(); },2800); if(!rTick()) stopReplay(); } }); return true; } }   // the day stays on screen a little longer before night falls
   const night=run.nights[RP.phase]; if(!night){ stopReplay(); return false; }
   const a=night.res.answers, hours=V(a,"hours")||[];
-  if(RP.hour<0){ G.rules=night.rules; G.build=night.build; G.phase=RP.phase; showCall(night.req,night.res,200); }
+  if(RP.hour<0){ G.rules=night.rules; G.build=night.build; G.phase=RP.phase; showCall(night.req,night.res,200,run.when); rollEgg(); }
   if(RP.hour<hours.length-1){ RP.hour++; G.state="night"; G.a=a; G.hour=RP.hour; drawNight(RP.phase,a,RP.hour); ui(); return true; }
   // end of this night
   G.a=a; endNight(); note(`Recorded aityx game "${run.label}" · night ${RP.phase+1} · built a ${night.build} · recorded ${run.when}.`,"ok");
   if(V(a,"passed")&&RP.phase<run.nights.length-1){ RP.phase++; ensurePhase(RP.phase); RP.hour=-1; RP.picked=false; RP.hold=1; previewNext(RP.phase); return true; }
-  if(V(a,"passed")) setTimeout(()=>gameOver(RP.phase+1,true),900);   // the city was still standing: the recording just ends here
+  if(V(a,"passed")){ const g=G, n=RP.phase+1; setTimeout(()=>{ if(G===g) gameOver(n,true); },900); }   // the city was still standing: the recording just ends here
   stopReplay(); return false;
 }
 function stopReplay(){ clearInterval(RP.timer); RP.timer=0; if(RP.picking){ RP.picking=false; RP.picked=false; if(demoPick.end) demoPick.end(); } ui(); }
-function resetReplay(k){ stopReplay(); RP.run=k; RP.phase=0; RP.hour=-1; RP.hold=0; RP.picked=false; RP.picking=false; newGame(); $("result").textContent=""; setBanner("",""); drawPlan(); ui(); }
+function resetReplay(k){ stopReplay(); RP.run=k; RP.phase=0; RP.hour=-1; RP.hold=0; RP.picked=false; RP.picking=false; newGame(); $("result").textContent=""; setBanner("",""); drawPlan(); if(!live()&&REC[k]) note(`"${REC[k].label}": press Play to watch it, night by night.`); ui(); }
 
 /* ---------- drawing ---------- */
 function setBanner(cls,t){ const b=$("banner"); b.className="banner"+(cls?" "+cls:""); b.textContent=t; b.hidden=!t; }
@@ -406,7 +467,7 @@ function previewNext(ph){
     const keep=G.phase; G.phase=ph; ui(); G.phase=keep;   // labels follow the map; the replay itself moves to this night on its next tick
   },400);
 }
-const SCENE_CSS=`.spin{animation:sp 2.4s linear infinite;transform-box:fill-box;transform-origin:center}@keyframes sp{to{transform:rotate(360deg)}}.spin.fast{animation-duration:.7s}.smoke circle{animation:sm 3s ease-out infinite}@keyframes sm{from{transform:translateY(6px);opacity:.7}to{transform:translateY(-12px);opacity:0}}.smoke.wind circle{animation-name:smw;animation-duration:1.6s}@keyframes smw{from{transform:translate(0,4px);opacity:.7}to{transform:translate(-30px,-2px);opacity:0}}.rain{animation:rn .6s linear infinite}@keyframes rn{to{transform:translate(-110px,480px)}}.snowf{animation:sf 9s linear infinite}@keyframes sf{to{transform:translate(-40px,480px)}}.flash{opacity:0;animation:fl 7s linear infinite}@keyframes fl{0%,86%{opacity:0}87%{opacity:.45}88%{opacity:.05}90%{opacity:.3}93%,100%{opacity:0}}.bolt{opacity:0;animation:bo 7s linear infinite}@keyframes bo{0%,86%{opacity:0}87%,89.5%{opacity:1}90.5%,100%{opacity:0}}.sway{animation:sw 2.2s ease-in-out infinite alternate}@keyframes sw{from{transform:rotate(-6deg)}to{transform:rotate(5deg)}}.windline{opacity:0;animation:wl 2.6s linear infinite}@keyframes wl{0%{transform:translateX(-160px);opacity:0}15%,80%{opacity:.75}100%{transform:translateX(620px);opacity:0}}.ripple{animation:rp 1.4s ease-out infinite}@keyframes rp{from{transform:scale(.4);opacity:.9}to{transform:scale(1.8);opacity:0}}.ghost{opacity:.5;animation:gho 1.4s ease-in-out infinite}@keyframes gho{50%{opacity:.9}}.grow{animation:grow .65s cubic-bezier(.2,.9,.3,1.12) both}@keyframes grow{from{transform:scaleY(0);opacity:0}45%{opacity:1}to{transform:scaleY(1);opacity:1}}.dust{opacity:0;animation:dust .9s ease-out both}@keyframes dust{0%{opacity:0;transform:scale(.3)}25%{opacity:.75}100%{opacity:0;transform:scale(1.7)}}.flash1{opacity:0;animation:f1 1.1s ease-out .15s both}@keyframes f1{0%{opacity:0}8%{opacity:.75}20%{opacity:.1}30%{opacity:.5}100%{opacity:0}}.fadein{animation:fi .5s ease both}@keyframes fi{from{opacity:0}to{opacity:1}}.flow{animation:fw 1.4s linear infinite}@keyframes fw{to{stroke-dashoffset:-14}}.flow.slow{animation-duration:2.8s}.glint{opacity:0;animation:gl 3.4s ease-in-out infinite}@keyframes gl{0%,58%,100%{opacity:0}74%{opacity:var(--gl,.5)}}.flick{opacity:0;animation:fk 1.1s linear 1 both}@keyframes fk{0%{opacity:1}20%{opacity:.15}35%{opacity:.9}55%{opacity:0}70%{opacity:.6}100%{opacity:0}}.alarm{opacity:0;animation:al 1.4s ease-out 3 both}@keyframes al{from{transform:scale(.6);opacity:.9}to{transform:scale(1.25);opacity:0}}.chev{animation:cv 1.6s ease-in-out infinite}.chev.up{animation-name:cvu}@keyframes cv{0%{transform:translateY(-2px);opacity:0}40%{opacity:1}100%{transform:translateY(3px);opacity:0}}@keyframes cvu{0%{transform:translateY(2px);opacity:0}40%{opacity:1}100%{transform:translateY(-3px);opacity:0}}.chv{opacity:.2;animation:cvf 1.2s linear infinite}@keyframes cvf{0%,100%{opacity:.18}25%{opacity:1}55%{opacity:.18}}.pulse2{animation:p2 .9s ease-in-out 3}@keyframes p2{50%{opacity:.35}}@media (prefers-reduced-motion:reduce){.flow,.glint,.chev,.chv,.pulse2{animation:none}.chv{opacity:.7}.flick{animation:none;opacity:0}.alarm{animation:none;opacity:.6}.ghost{animation:none}.grow,.fadein{animation:none}.dust,.flash1{animation:none;opacity:0}.spin,.smoke circle,.rain,.snowf,.sway,.ripple{animation:none}.flash,.bolt,.windline{animation:none;opacity:0}}`;
+const SCENE_CSS=`.spin{animation:sp 2.4s linear infinite;transform-box:fill-box;transform-origin:center}@keyframes sp{to{transform:rotate(360deg)}}.spin.fast{animation-duration:.7s}.smoke circle{animation:sm 3s ease-out infinite}@keyframes sm{from{transform:translateY(6px);opacity:.7}to{transform:translateY(-12px);opacity:0}}.smoke.wind circle{animation-name:smw;animation-duration:1.6s}@keyframes smw{from{transform:translate(0,4px);opacity:.7}to{transform:translate(-30px,-2px);opacity:0}}.rain{animation:rn .6s linear infinite}@keyframes rn{to{transform:translate(-110px,480px)}}.snowf{animation:sf 9s linear infinite}@keyframes sf{to{transform:translate(-40px,480px)}}.flash{opacity:0;animation:fl 7s linear infinite}@keyframes fl{0%,86%{opacity:0}87%{opacity:.45}88%{opacity:.05}90%{opacity:.3}93%,100%{opacity:0}}.bolt{opacity:0;animation:bo 7s linear infinite}@keyframes bo{0%,86%{opacity:0}87%,89.5%{opacity:1}90.5%,100%{opacity:0}}.sway{animation:sw 2.2s ease-in-out infinite alternate}@keyframes sw{from{transform:rotate(-6deg)}to{transform:rotate(5deg)}}.windline{opacity:0;animation:wl 2.6s linear infinite}@keyframes wl{0%{transform:translateX(-160px);opacity:0}15%,80%{opacity:.75}100%{transform:translateX(620px);opacity:0}}.ripple{animation:rp 1.4s ease-out infinite}@keyframes rp{from{transform:scale(.4);opacity:.9}to{transform:scale(1.8);opacity:0}}.ghost{opacity:.5;animation:gho 1.4s ease-in-out infinite}@keyframes gho{50%{opacity:.9}}.grow{animation:grow .65s cubic-bezier(.2,.9,.3,1.12) both}@keyframes grow{from{transform:scaleY(0);opacity:0}45%{opacity:1}to{transform:scaleY(1);opacity:1}}.dust{opacity:0;animation:dust .9s ease-out both}@keyframes dust{0%{opacity:0;transform:scale(.3)}25%{opacity:.75}100%{opacity:0;transform:scale(1.7)}}.flash1{opacity:0;animation:f1 1.1s ease-out .15s both}@keyframes f1{0%{opacity:0}8%{opacity:.75}20%{opacity:.1}30%{opacity:.5}100%{opacity:0}}.fadein{animation:fi .5s ease both}@keyframes fi{from{opacity:0}to{opacity:1}}.flow{animation:fw 1.4s linear infinite}@keyframes fw{to{stroke-dashoffset:-14}}.flow.slow{animation-duration:2.8s}.glint{opacity:0;animation:gl 3.4s ease-in-out infinite}@keyframes gl{0%,58%,100%{opacity:0}74%{opacity:var(--gl,.5)}}.flick{opacity:0;animation:fk 1.1s linear 1 both}@keyframes fk{0%{opacity:1}20%{opacity:.15}35%{opacity:.9}55%{opacity:0}70%{opacity:.6}100%{opacity:0}}.alarm{opacity:0;animation:al 1.4s ease-out 3 both}@keyframes al{from{transform:scale(.6);opacity:.9}to{transform:scale(1.25);opacity:0}}.chev{animation:cv 1.6s ease-in-out infinite}.chev.up{animation-name:cvu}@keyframes cv{0%{transform:translateY(-2px);opacity:0}40%{opacity:1}100%{transform:translateY(3px);opacity:0}}@keyframes cvu{0%{transform:translateY(2px);opacity:0}40%{opacity:1}100%{transform:translateY(-3px);opacity:0}}.chv{opacity:.2;animation:cvf 1.2s linear infinite}@keyframes cvf{0%,100%{opacity:.18}25%{opacity:1}55%{opacity:.18}}.pulse2{animation:p2 .9s ease-in-out 3}@keyframes p2{50%{opacity:.35}}.eggmv{animation:emv 1.9s linear forwards}@keyframes emv{from{transform:translate(var(--x0),var(--y0))}to{transform:translate(var(--x1),var(--y1))}}.eggrace{animation-iteration-count:infinite}.eggbob{animation:ebb .45s ease-in-out infinite alternate}@keyframes ebb{to{transform:translateY(-2px)}}.eggconga{animation:ecg .5s ease-in-out infinite alternate}@keyframes ecg{from{transform:translateX(-2px)}to{transform:translate(2px,-1px)}}.eggspin{animation:esp 1.6s linear infinite}@keyframes esp{50%{transform:scaleX(.15)}}.eggfire{animation:efi .8s ease-in-out infinite alternate}@keyframes efi{to{transform:scale(1.15,1.3)}}.eggflame{animation:efl .25s ease-in-out infinite alternate}@keyframes efl{to{opacity:.6}}.disco{animation:dsc .5s steps(2) infinite}@keyframes dsc{50%{opacity:.15}}.pnote{animation:pn 1.2s ease-out infinite}@keyframes pn{from{transform:translateY(4px);opacity:0}30%{opacity:1}to{transform:translateY(-10px);opacity:0}}.fresh{animation:frs 1.6s ease-in-out infinite}@keyframes frs{0%,100%{filter:drop-shadow(0 0 1.5px #7dff9a)}50%{filter:drop-shadow(0 0 7px #7dff9a)}}.freshring{animation:frr 1.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center}@keyframes frr{50%{opacity:.32;transform:scale(1.12)}}.freshtag{animation:frt 1.6s ease-in-out infinite}@keyframes frt{50%{transform:translateY(-3px)}}@media (prefers-reduced-motion:reduce){.flow,.glint,.chev,.chv,.pulse2,.freshring,.freshtag{animation:none}.fresh{animation:none;filter:drop-shadow(0 0 4px #7dff9a)}.eggmv,.eggbob,.eggconga,.eggspin,.eggfire,.eggflame,.disco,.pnote{animation:none}.chv{opacity:.7}.flick{animation:none;opacity:0}.alarm{animation:none;opacity:.6}.ghost{animation:none}.grow,.fadein{animation:none}.dust,.flash1{animation:none;opacity:0}.spin,.smoke circle,.rain,.snowf,.sway,.ripple{animation:none}.flash,.bolt,.windline{animation:none;opacity:0}}`;
 function sceneFrame(ph,state,tod){
   // Isometric island city in a soft "toy" style. Grid 10x10; x=(gx-gy)*TW/2, y=(gx+gy)*TH/2.
   // Only drawing: every number shown in the game comes from aityx. Each night is a chapter of the same city:
@@ -510,7 +571,7 @@ function sceneFrame(ph,state,tod){
   const zone=(x0,y0,x1,y1)=>zones.push([x0,y0,x1,y1]);   // ground that props must not sit on (fields, lots, panel rows)
   const prop=(kind,gx,gy,r,h,samples,svg)=>props.push({kind,gx,gy,r,h,samples,svg});
   // construction: on the first frame of a new chapter, what is new in it rises from the ground with a puff of dust
-  const GROW=state.grow?ph:-1, PREVH=ph>0?PHASES[ph-1].homes:null;
+  const GROW=state.grow?ph:-1;
   const rise=(svg,gx,gy,w,d,stage,delay)=>{ if(stage!==GROW) return svg; const ox=X(gx+w/2,gy+d/2).toFixed(1), oy=Y(gx+w,gy+d).toFixed(1), dl=delay.toFixed(2);
     return `<g class="grow" style="transform-origin:${ox}px ${oy}px;animation-delay:${dl}s">${svg}</g><ellipse class="dust" cx="${ox}" cy="${oy}" rx="${(18+w*12).toFixed(0)}" ry="${(7+w*4).toFixed(0)}" fill="#e6dccb" style="transform-origin:${ox}px ${oy}px;animation-delay:${dl}s"/>`; };
   const dk=(h,k)=>"#"+rgb(h).map(v=>Math.round(v*k).toString(16).padStart(2,"0")).join("");
@@ -566,44 +627,45 @@ function sceneFrame(ph,state,tod){
     const gx=7.3, gy=1.35;
     addAt(gx,gy,.45,.3,17,box(gx,gy,.45,.3,9,"#3f9a4a","#4aa857","#357f3e")+box(gx+.05,gy+.04,.22,.22,17,"#d8e9f2","#bcd6e4","#a9c6d6",9)+`<circle cx="${X(gx+.1,gy+.3)}" cy="${Y(gx+.1,gy+.3)-4}" r="5.5" fill="${shade("#2b2f36",1)}"/><circle cx="${X(gx+.42,gy+.3)}" cy="${Y(gx+.42,gy+.3)-3}" r="3.5" fill="${shade("#2b2f36",1)}"/>`,{name:"tractor"}); }
 
-  // ---- houses: windows follow houses_lit from aityx; a house that just lost power flickers out once ----
-  const slots=[[0.25,0.15],[1.85,0.15],[3.45,0.15],[0.25,1.45],[1.85,1.45],[3.45,1.45],[0.25,2.75],[1.85,2.75],[3.45,2.75],[8.55,0.15],[8.55,1.45],[8.55,2.75]];
+  // ---- the blocks: a grid of rows x rows homes in the north-west quarter; it grows a row and a column every 5 nights,
+  // and the homes get smaller as it fills. Windows follow each row's lit blocks from aityx; a block that just lost power flickers out once ----
+  const RW=P.rows, AX0=.15, AX1=4.5, AY0=.12, AY1=3.62, CPX=(AX1-AX0)/RW, CPY=(AY1-AY0)/RW;
+  const KB=Math.min(1,(CPX-.28)/1.12,(CPY-.22)/1.02), PREVR=ph>0?PHASES[ph-1].rows:0;
+  const blockAt=(r,c)=>[AX0+c*CPX+(CPX-1.12*KB)/2+.12*KB, AY0+r*CPY+(CPY-1.02*KB)/2+.08*KB];
+  const rowLineY=r=>AY0+(r+1)*CPY-.03;   // each row's service line, in the gap in front of its doors
+  const partyAt=r=>NIGHT&&P.party.some(([a,h])=>a===r+1&&h===HR), partyHours=r=>P.party.filter(([a])=>a===r+1).map(([,h])=>HOURS[h]);
+  const rowLit=r=>LIT&&state.rowsLit?(state.rowsLit[r]??RW):RW, rowPrev=r=>E.prevRows?(E.prevRows[r]??RW):rowLit(r);
   const roofs=["#d9573f","#f2a33a","#3f74c9","#9a5bd6","#e0703a","#5b8ee0"];
-  const lit=LIT?(state.lit??P.houses):P.houses, prevLit=NIGHT?(E.prevLit??lit):lit;
-  slots.slice(0,P.homes).forEach(([gx,gy],i)=>{ const on=LIT&&i<lit, w=1, d=.9, h=22, r=roofs[i%roofs.length];
+  for(let r=0;r<RW;r++) for(let c=0;c<RW;c++){ const [gx,gy]=blockAt(r,c), i=r*RW+c, on=LIT&&c<rowLit(r), w=1, d=.9, h=22, rf=roofs[(i*5+r)%roofs.length];
     let g=poly(quad([gx-.12,gy-.08],[gx+w+.12,gy+d+.12]),shade(SNOW?"#e3eaf1":VIL?"#a6dd78":"#9fdc72",1),VIL?`stroke="${shade("#efe3c4",1)}" stroke-width="1.8" stroke-dasharray="2.5 2"`:`stroke="${shade(SNOW?"#c9d4df":"#3f8a2c",1)}" stroke-width="2.4"`);
-    g+=poly([pt(gx+.05,gy+.05,13+h),pt(gx+.95,gy+.05,13+h),pt(gx+.95,gy+d/2,h+16),pt(gx+.05,gy+d/2,h+16)],shade(SNOW?SNOWC:r,.75));
+    g+=poly([pt(gx+.05,gy+.05,13+h),pt(gx+.95,gy+.05,13+h),pt(gx+.95,gy+d/2,h+16),pt(gx+.05,gy+d/2,h+16)],shade(SNOW?SNOWC:rf,.75));
     g+=box(gx,gy,w,d,h,"#f3ead8","#f6eedf","#dfd2bb");
     g+=poly([pt(gx+w,gy,h),pt(gx+w,gy+d,h),pt(gx+w,gy+d/2,h+16)],shade("#e8dcc5",1));
     g+=box(gx+.68,gy+.18,.14,.14,h+20,"#b7b0a6","#9d958b","#8a837a",h+6);
-    g+=poly([pt(gx-.08,gy+d+.1,h-1),pt(gx+w+.06,gy+d+.1,h-1),pt(gx+w+.06,gy+d/2,h+16),pt(gx-.08,gy+d/2,h+16)],shade(r,1));
+    g+=poly([pt(gx-.08,gy+d+.1,h-1),pt(gx+w+.06,gy+d+.1,h-1),pt(gx+w+.06,gy+d/2,h+16),pt(gx-.08,gy+d/2,h+16)],shade(rf,1));
     if(SNOW){ const e=gy+d+.1-.3*(d/2+.1), z=h-1+.3*17;
       g+=poly([pt(gx-.08,e,z),pt(gx+w+.06,e,z),pt(gx+w+.06,gy+d/2,h+16),pt(gx-.08,gy+d/2,h+16)],shade(SNOWC,1));
       for(let k=0;k<7;k++){ const [x,y]=pt(gx-.02+k*.16,gy+d+.1,h-1).split(",").map(Number); g+=`<path d="M${x-1.6} ${y}L${x+1.6} ${y}L${x} ${y+4+(k%3)*1.5}Z" fill="${shade("#e8f3ff",1)}"/>`; }
       if(on) for(let k=0;k<8;k++){ const [x,y]=pt(gx-.02+k*.15,gy+d+.1,h-3).split(",").map(Number); g+=`<circle cx="${x}" cy="${y}" r="1.4" fill="${["#ff5a5a","#ffd35a","#5ad1ff","#7dff8a"][k%4]}"/>`; } }
     g+=poly([pt(gx+.44,gy+d,13),pt(gx+.6,gy+d,13),pt(gx+.6,gy+d,0),pt(gx+.44,gy+d,0)],shade("#a8683a",1));
     g+=winF(gx+.12,gy+d,h-6,on)+winF(gx+.72,gy+d,h-6,on)+winS(gx+w,gy+.35,h-6,on,.2);
-    if(NIGHT){ const [mx,my]=pt(gx+.68,gy+d,6).split(",").map(Number), mc=on?"#6fe0ff":"#ef6b6b";   // service point beside the door: this house's connection to the grid
+    if(NIGHT){ const [mx,my]=pt(gx+.68,gy+d,6).split(",").map(Number), mc=on?"#6fe0ff":"#ef6b6b";   // service point beside the door: this block's connection to the grid
       g+=(on?`<circle cx="${mx}" cy="${my}" r="4.2" fill="${mc}" opacity=".28"/>`:"")+`<rect x="${mx-1.8}" y="${my-2.2}" width="3.6" height="4.4" rx="1" fill="${on?mc:"#5a2a30"}" stroke="${on?"#e8fdff":"#ef6b6b"}" stroke-width=".6"/>`; }
     if(on) g+=glow(gx+.5,gy+d+.35,26,.2);
-    if(NIGHT&&!on&&i<prevLit) g+=`<g class="flick">${poly([pt(gx+.12,gy+d,h-6),pt(gx+.28,gy+d,h-6),pt(gx+.28,gy+d,h-14),pt(gx+.12,gy+d,h-14)],WARMW)+poly([pt(gx+.72,gy+d,h-6),pt(gx+.88,gy+d,h-6),pt(gx+.88,gy+d,h-14),pt(gx+.72,gy+d,h-14)],WARMW)}</g>`;
+    if(on&&partyAt(r)){ // party hour: disco lights over the roof and notes in the air (this row uses more power this hour)
+      const [rx,ry]=pt(gx+.5,gy+d/2,h+22).split(",").map(Number);
+      g+=["#ff5ad1","#5ad1ff","#ffd35a","#7dff8a"].map((col,k)=>`<circle class="disco" cx="${rx-15+k*10}" cy="${ry-4+(k%2)*5}" r="3.4" fill="${col}" style="animation-delay:-${(k*.13+c*.07).toFixed(2)}s"/>`).join("")+
+        `<text class="pnote" x="${rx+12}" y="${ry-8}" font-size="13" fill="#ffd35a" style="animation-delay:-${(c*.3).toFixed(1)}s">♪</text>`+glow(gx+.5,gy+d/2,30,.35,"#ff5ad1"); }
+    if(NIGHT&&!on&&c<rowPrev(r)) g+=`<g class="flick">${poly([pt(gx+.12,gy+d,h-6),pt(gx+.28,gy+d,h-6),pt(gx+.28,gy+d,h-14),pt(gx+.12,gy+d,h-14)],WARMW)+poly([pt(gx+.72,gy+d,h-6),pt(gx+.88,gy+d,h-6),pt(gx+.88,gy+d,h-14),pt(gx+.72,gy+d,h-14)],WARMW)}</g>`;
     if(SNOW&&(!LIT||on)) g+=smoke(X(gx+.75,gy+.25),Y(gx+.75,gy+.25)-h-26,.8);
-    add(gx-.12,gy-.08,gx+w+.12,gy+d+.12,h+20,rise(g,gx,gy,w,d,PREVH!=null&&i>=PREVH?ph:-9,.05+(i-(PREVH||0))*.14),{name:"house"+i,parts:[[gx-.08,gy,gx+w+.06,gy+d+.1,38],[gx+.68,gy+.18,gx+.82,gy+.32,42]]}); });
-  // the next house: survey stakes in the village, a timber frame and a tower crane (in the gap beside it) in the town and the industrial city
-  if(ph<=2&&slots[P.homes]){ const [gx,gy]=slots[P.homes], w=1, d=.9, wood=shade("#c08a4e",1);
-    let g=poly(quad([gx-.05,gy-.05],[gx+w+.05,gy+d+.05]),shade("#b48a5c",1));
-    const ln=(a,b,za,zb,col=wood,sw=1.6)=>`<line x1="${X(...a)}" y1="${Y(...a)-za}" x2="${X(...b)}" y2="${Y(...b)-zb}" stroke="${col}" stroke-width="${sw}"/>`;
-    const C=[[gx,gy],[gx+w,gy],[gx+w,gy+d],[gx,gy+d]]; let x0=gx-.05;
-    if(VIL){ C.forEach(p=>g+=ln(p,p,0,7,shade("#8a5a33",1),1.4)); C.forEach((p,i)=>g+=ln(p,C[(i+1)%4],5,5,shade("#ffffff",1),.7)); }
-    else { g+=box(gx,gy,w,d,3,"#c9c5bd","#b8b3aa","#a8a399");
-      [C[0],C[1],C[3]].forEach(p=>g+=ln(p,p,3,22)); C.forEach((p,i)=>g+=ln(p,C[(i+1)%4],22,22));
-      g+=ln([gx,gy+d/2],[gx+w,gy+d/2],34,34)+ln([gx+w,gy],[gx+w,gy+d/2],22,34)+ln([gx+w,gy+d],[gx+w,gy+d/2],22,34);
-      g+=ln(C[2],C[2],3,22)+ln([gx+.5,gy+d],[gx+.5,gy+d],3,22);
-      const mx=X(gx+.5,gy-.18), my=Y(gx+.5,gy-.18), yc=shade("#f2c14e",1), MH=88;
-      g=`<path d="M${mx-2} ${my}V${my-MH}M${mx+2} ${my}V${my-MH}" stroke="${yc}" stroke-width="1.4"/>`+g;
-      for(let k=0;k<8;k++) g+=`<path d="M${mx-2} ${my-k*11}L${mx+2} ${my-k*11-11}" stroke="${yc}" stroke-width=".8"/>`;
-      g+=`<path d="M${mx-22} ${my-MH}H${mx+58}M${mx} ${my-MH}L${mx+20} ${my-MH-10}L${mx+58} ${my-MH}M${mx} ${my-MH-10}V${my-MH}" stroke="${yc}" stroke-width="1.4" fill="none"/><rect x="${mx-24}" y="${my-MH-1}" width="9" height="7" fill="${shade("#6f747c",1)}"/><line x1="${mx+40}" y1="${my-MH}" x2="${mx+40}" y2="${my-MH+40}" stroke="${shade("#3a4048",1)}" stroke-width=".7"/><rect x="${mx+36}" y="${my-MH+40}" width="8" height="5" fill="${shade("#c08a4e",1)}"/>`; }
-    add(x0,VIL?gy-.05:gy-.24,gx+w+.05,gy+d+.05,VIL?8:36,rise(g,gx,gy,w,d,ph,.7),{name:"site",parts:VIL?[[gx,gy,gx+w,gy+d,8]]:[[gx,gy,gx+w,gy+d,36],[gx+.46,gy-.22,gx+.54,gy-.14,98]]}); }
+    // drawn at full size, then scaled about its corner: the projection is linear, so this is the same block at KB of the size
+    const ax=X(gx,gy).toFixed(1), ay=Y(gx,gy).toFixed(1); if(KB<.999) g=`<g transform="translate(${ax} ${ay}) scale(${KB.toFixed(3)}) translate(${-ax} ${-ay})">${g}</g>`;
+    const nw=r>=PREVR||c>=PREVR, kb=v=>v*KB;
+    add(gx-kb(.12),gy-kb(.08),gx+kb(w+.12),gy+kb(d+.12),kb(h+20),rise(g,gx,gy,kb(w),kb(d),PREVR&&nw?ph:-9,.05+(nw?(r+c)*.08:0)),{name:"block"+i,parts:[[gx-kb(.08),gy,gx+kb(w+.06),gy+kb(d+.1),kb(38)],[gx+kb(.68),gy+kb(.18),gx+kb(.82),gy+kb(.32),kb(42)]]}); }
+  // the row tags: which row is which in your list, and at night how many of its blocks have power
+  for(let r=0;r<RW;r++){ const gy=AY0+(r+.5)*CPY, x=X(AX0-.1,gy)-8, y=Y(AX0-.1,gy)+3, n=rowLit(r), ph0=partyHours(r), t=NIGHT?`ROW ${r+1}${partyAt(r)?" · PARTY":""} · ${n}/${RW}`:`ROW ${r+1}${ph0.length?" · PARTY"+(ph0.length>1?" ×"+ph0.length:""):""}`, wd=t.length*5.6+12;
+    const col=NIGHT?(n>=RW?"#6fe0ff":n>0?"#f2c14e":"#ef6b6b"):"#cfd6df";
+    late+=`<g class="rowtag"><rect x="${(x-wd).toFixed(1)}" y="${y-9}" width="${wd.toFixed(1)}" height="14" rx="7" fill="rgba(10,14,20,.72)" stroke="${col}" stroke-width=".8"/><text x="${(x-wd/2).toFixed(1)}" y="${y+1}" text-anchor="middle" font-family="Red Hat Mono,monospace" font-size="9" font-weight="600" fill="${col}">${t}</text></g>`; }
 
   // ---- shops on the main road (closed at night: not on the grid), clock tower on the middle one ----
   if(TOWN){ const fac=["#f2d7b6","#d4e6ea","#f1cccc"], sid=["#dcc2a2","#bdd0d4","#dbb6b6"], aw=["#e36742","#3f74c9","#5aa53d"];
@@ -684,44 +746,12 @@ function sceneFrame(ph,state,tod){
     let wires=""; for(let i=0;i<2;i++){ const a=pyl[i], b=pyl[i+1]; for(const [dy,dx] of [[PH-4,-12],[PH-4,12],[PH-12,-9],[PH-12,9]]){ const x1=X(...a)+dx, y1=Y(...a)-dy, x2=X(...b)+dx, y2=Y(...b)-dy; wires+=`<path d="M${x1} ${y1}Q${(x1+x2)/2} ${(y1+y2)/2+8} ${x2} ${y2}" stroke="${shade("#3a4048",1)}" stroke-width=".7" fill="none"/>`; } }
     late+=GROW===2?`<g class="fadein" style="animation-delay:.85s">${wires}</g>`:wires; }
 
-  // ---- public buildings on the south strip, one more each night from night 6 (each counts as one house on the grid) ----
-  const CIVIC={market:{gx:.45,gy:10.35,w:1.25,d:.8,h:17,at:5},school:{gx:2.0,gy:10.3,w:1.5,d:.85,h:22,at:6},pharmacy:{gx:6.45,gy:10.4,w:.8,d:.7,h:17,at:7},fire:{gx:7.55,gy:10.3,w:1.25,d:.85,h:20,at:8},library:{gx:3.85,gy:10.35,w:.95,d:.8,h:20,at:9}};
-  const civOn=k=>LIT&&P.homes+k<lit, civWin=(on)=>LIT?(on?WARMW:OFF):DAYWIN;
-  const frontQ=(B,x0,x1,z0,z1)=>[pt(B.gx+x0,B.gy+B.d,z1),pt(B.gx+x1,B.gy+B.d,z1),pt(B.gx+x1,B.gy+B.d,z0),pt(B.gx+x0,B.gy+B.d,z0)];
-  P.civic.forEach((id,k)=>{ const B=CIVIC[id], {gx,gy,w,d,h}=B, on=civOn(k); let g="";
-    if(id==="market"){ g+=box(gx,gy,w,d,h,"#e9ece4","#f4f5ef","#dcdfd4");
-      g+=poly(frontQ(B,.06,w-.06,2,10),civWin(on),`stroke="${shade("#ffffff",.9)}" stroke-width=".6"`);
-      g+=poly(frontQ(B,0,w,h-5,h),shade("#2e9a55",1))+poly(frontQ(B,.08,w-.08,11,13),shade("#e36742",1));
-      g+=box(gx+.35,gy+.32,.55,.08,h+9,"#2e9a55","#2e9a55","#24804a",h);
-      const [tx,ty]=pt(gx+.63,gy+.4,h+5.5).split(",").map(Number); g+=`<rect x="${tx-9}" y="${ty-1.4}" width="18" height="2.4" rx="1" fill="${shade("#ffffff",1)}"/>`;
-      for(let i=0;i<4;i++){ const a=gx+.15+i*.28; g+=`<line x1="${X(a,gy+d+.08)}" y1="${Y(a,gy+d+.08)}" x2="${X(a,gy+d+.32)}" y2="${Y(a,gy+d+.32)}" stroke="${shade("#ffffff",1)}" stroke-width=".8" opacity=".7"/>`; } }
-    if(id==="school"){ g+=box(gx,gy,w,d,h,"#c8644a","#d4705a","#b0563f");
-      g+=poly(frontQ(B,0,w,10.5,12),shade("#f3ead8",1));
-      for(let r=0;r<2;r++) for(let i=0;i<5;i++) if(!(r===0&&i===2)) g+=winF(gx+.1+i*.28,gy+d,8+r*10,on,.16,6);
-      for(let r=0;r<2;r++) for(let i=0;i<2;i++) g+=winS(gx+w,gy+.15+i*.35,8+r*10,on,.18,6);
-      g+=poly(frontQ(B,.66,.84,0,8),shade("#7a4a2c",1));
-      g+=box(gx+.6,gy+.25,.3,.3,h+10,"#f3ead8","#f6eedf","#dfd2bb",h);
-      const ap=pt(gx+.75,gy+.4,h+19); g+=poly([pt(gx+.58,gy+.57,h+10),pt(gx+.92,gy+.57,h+10),ap],shade(SNOW?SNOWC:"#3f74c9",1))+poly([pt(gx+.92,gy+.23,h+10),pt(gx+.92,gy+.57,h+10),ap],shade(SNOW?SNOWC:"#2f5ea8",1));
-      const [fx,fy]=pt(gx+w-.08,gy+d-.08,h).split(",").map(Number); g+=`<line x1="${fx}" y1="${fy}" x2="${fx}" y2="${fy-18}" stroke="${shade("#b7bcc3",1)}" stroke-width="1"/><path d="M${fx} ${fy-18}h8v5h-8z" fill="${shade("#e5383b",1)}"/><path d="M${fx} ${fy-15.5}h8" stroke="${shade("#ffffff",1)}" stroke-width="1"/>`; }
-    if(id==="pharmacy"){ g+=box(gx,gy,w,d,h,"#eef3f4","#f7fafa","#dfe7e9");
-      g+=poly(frontQ(B,.06,w-.06,2,10.5),civWin(on),`stroke="${shade("#ffffff",.9)}" stroke-width=".6"`)+poly(frontQ(B,0,w,h-3.5,h),shade("#2fae5f",1));
-      const [cx,cy]=pt(gx+w-.02,gy+d+.04,h-7).split(",").map(Number), cc=on||!LIT?"#2fae5f":"#1f4a32";
-      g+=(on?`<circle cx="${cx}" cy="${cy}" r="9" fill="#2fae5f" opacity="${(.3*GL).toFixed(2)}"/>`:"")+`<rect x="${cx-5}" y="${cy-5}" width="10" height="10" rx="1.5" fill="${shade("#ffffff",1)}"/><path d="M${cx-1.4} ${cy-3.6}h2.8v2.2h2.2v2.8h-2.2v2.2h-2.8v-2.2h-2.2v-2.8h2.2z" fill="${cc}"/>`; }
-    if(id==="fire"){ g+=box(gx,gy,w,d,h,"#c8392f","#d6463a","#a92f27");
-      for(let i=0;i<2;i++){ const a=.1+i*.56; g+=poly(frontQ(B,a,a+.46,0,12),shade(on||!LIT?"#f2f2f2":"#8a8f96",1)); for(let r=1;r<4;r++){ const [x1,y1]=pt(gx+a,gy+d,r*3).split(","), [x2,y2]=pt(gx+a+.46,gy+d,r*3).split(","); g+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${shade("#b8bcc2",1)}" stroke-width=".6"/>`; } }
-      for(let i=0;i<4;i++) g+=winF(gx+.12+i*.27,gy+d,h-3,on,.15,4);
-      g+=box(gx+.1,gy+.08,.28,.28,h+15,"#c8392f","#d6463a","#a92f27",h);
-      const [sx,sy]=pt(gx+.24,gy+.22,h+17).split(",").map(Number); g+=`<circle cx="${sx}" cy="${sy}" r="2" fill="${on?"#ff5a5a":shade("#8a2a24",1)}"/>`; }
-    if(id==="library"){ g+=box(gx,gy,w,d,h,"#e6d8b8","#efe5cc","#d8caa8");
-      g+=poly(frontQ(B,0,w,0,2.5),shade("#d8cfc0",1));
-      for(let i=0;i<4;i++){ const a=.1+i*.25; g+=poly(frontQ(B,a,a+.07,2.5,h-3),shade("#ffffff",1)); if(i<3) g+=poly(frontQ(B,a+.1,a+.22,6,h-6),civWin(on)); }
-      g+=poly([pt(gx-.03,gy+d+.02,h),pt(gx+w+.03,gy+d+.02,h),pt(gx+w/2,gy+d+.02,h+9)],shade(SNOW?SNOWC:"#f3ead8",1),`stroke="${shade("#cfc3a3",1)}" stroke-width=".6"`); }
-    if(NIGHT){ const [mx,my]=pt(gx+w*.85,gy+d,6).split(",").map(Number), mc=on?"#6fe0ff":"#ef6b6b";      // service point: its connection to the grid
-      g+=(on?`<circle cx="${mx}" cy="${my}" r="4.2" fill="${mc}" opacity=".28"/>`:"")+`<rect x="${mx-1.8}" y="${my-2.2}" width="3.6" height="4.4" rx="1" fill="${on?mc:"#5a2a30"}" stroke="${on?"#e8fdff":"#ef6b6b"}" stroke-width=".6"/>`; }
-    if(on) g+=glow(gx+w/2,gy+d+.3,30,.2);
-    add(gx,gy,gx+w,gy+d,h+19,rise(g,gx,gy,w,d,B.at,.15),{name:id}); });
-
   // ---- generation: solar panels (they only make energy by day, in the model) ----
+  // the build of the day is drawn in full and highlighted, from the plan (picked, not built yet) to the morning after its first night
+  const NEWB=state.fresh||null;
+  const freshG=(svg,gx,gy,w,d,h,label,below)=>{ const x=X(gx+w/2,gy+d/2), y=Y(gx+w/2,gy+d/2), top=below?Y(gx+w,gy+d)+26:Y(gx+w/2,gy+d/2)-h-14;   // below: the tag sits on the ground in front
+    late+=`<g class="freshtag"><rect x="${(x-label.length*3.1-10).toFixed(1)}" y="${(top-11).toFixed(1)}" width="${(label.length*6.2+20).toFixed(1)}" height="16" rx="8" fill="rgba(10,14,20,.82)" stroke="#7dff9a"/><text x="${x.toFixed(1)}" y="${(top+1).toFixed(1)}" text-anchor="middle" font-family="Red Hat Mono,monospace" font-size="10" font-weight="700" fill="#7dff9a">${label}</text></g>`;
+    return `<ellipse class="freshring" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="${(22+w*20).toFixed(0)}" ry="${(10+d*9).toFixed(0)}" fill="#7dff9a" opacity=".16" stroke="#7dff9a" stroke-width="1.4"/><g class="fresh">${svg}</g>`; };
   const nPan=Math.min(c.panels+(state.ghost==="panel"?1:0),15);
   zone(.6,5.25,4.45,(nPan>10?8.1:nPan>5?7.05:6.0)+.8);   // panel rows plus a clear strip in front, so nothing hides them
   const PAN=mixc(WARM?"#4a6fc0":"#2f6fd1","#14284c",DARK), PANL=mixc("#d8ecff","#2c4478",DARK), FRAME=shade("#c7ccd3",1);
@@ -732,10 +762,10 @@ function sceneFrame(ph,state,tod){
     for(const t of [1/3,2/3]) g+=`<line x1="${X(...L(A,B,t))}" y1="${Y(...L(A,B,t))-L(A,B,t)[2]}" x2="${X(...L(D,Cc,t))}" y2="${Y(...L(D,Cc,t))-L(D,Cc,t)[2]}" stroke="${PANL}" stroke-width=".6"/>`;
     const m1=L(A,D,.5), m2=L(B,Cc,.5); g+=`<line x1="${X(...m1)}" y1="${Y(...m1)-m1[2]}" x2="${X(...m2)}" y2="${Y(...m2)-m2[2]}" stroke="${PANL}" stroke-width=".6"/>`;
     if(solarOn){ const a=L(A,B,.15), b=L(A,B,.35), cc=L(D,Cc,.55), dd=L(D,Cc,.35); g+=`<polygon class="glint" points="${[a,b,cc,dd].map(P2).join(" ")}" fill="#ffffff" style="--gl:${(.25+P.sun/14).toFixed(2)};${sync(3.4,i*.45)}"/>`; }
-    addAt(gx,gy,.62,.6,16,i>=c.panels?`<g class="ghost">${g}</g>`:g,{name:"panel"+i}); }
+    addAt(gx,gy,.62,.6,16,NEWB==="panel"&&i===nPan-1?freshG(g,gx,gy,.62,.6,i>=10?50:16,"NEW PANEL"):g,{name:"panel"+i}); }
 
   // ---- storage: battery containers with a charge gauge (stored energy vs capacity, from aityx) ----
-  const cells=Math.min(5,Math.max(1,Math.round(cap/35))), cellCap=cap/cells;
+  const capDraw=cap+(state.ghost==="battery"?30:0), cells=Math.min(5,Math.max(1,Math.round(capDraw/35))), cellCap=capDraw/cells;
   zone(.3,8.5,.65+cells*.85,9.95);                                 // battery yard and the ground in front of it
   for(let i=0;i<cells;i++){ const gx=.65+i*.85, gy=8.55, w=.7, d=.6, h=22;
     const f=stored==null?0:Math.max(0,Math.min(1,(stored-i*cellCap)/cellCap));
@@ -745,14 +775,11 @@ function sceneFrame(ph,state,tod){
     const g0=gx+.14, g1=gx+.56, z0=3, z1=h-4;                                                  // gauge window on the front face
     g+=poly([pt(g0,gy+d,z1),pt(g1,gy+d,z1),pt(g1,gy+d,z0),pt(g0,gy+d,z0)],NIGHTISH?"#0d151c":"#20302a",`stroke="${shade("#cfe9d8",1)}" stroke-width=".6"`);
     if(f>0){ const zt=z0+(z1-z0)*f; g+=poly([pt(g0+.03,gy+d,zt),pt(g1-.03,gy+d,zt),pt(g1-.03,gy+d,z0+1),pt(g0+.03,gy+d,z0+1)],lvl,LIT?`opacity=".95"`:""); }
-    addAt(gx,gy,w,d,h+3,g,{name:"battery"+i}); }
-  if(state.ghost==="battery"){ const cG=Math.min(5,Math.max(1,Math.round((cap+30)/35)));
-    if(cG>cells){ const gx=.65+cells*.85, gy=8.55; zone(gx-.05,8.5,gx+.75,9.95); addAt(gx,gy,.7,.6,25,`<g class="ghost">${box(gx,gy,.7,.6,22,"#5f9a6a","#4f8a5b","#3f7a4c")+box(gx+.28,gy+.22,.14,.16,25,"#c9ced6","#b6bcc5","#a3aab3",22)}</g>`,{name:"battery-new"}); }
-    else { const bx=X(.65+cells*.85/2,8.55)-6, by=Y(.65+cells*.85/2,8.55)-58; late+=`<g class="ghost"><rect x="${bx-26}" y="${by-10}" width="52" height="15" rx="7.5" fill="rgba(10,14,20,.78)" stroke="#7dff9a"/><text x="${bx}" y="${by+1}" text-anchor="middle" font-family="Red Hat Mono,monospace" font-size="10" font-weight="600" fill="#7dff9a">+30 CAP</text></g>`; } }
+    addAt(gx,gy,w,d,h+3,NEWB==="battery"&&i===cells-1?freshG(g,gx,gy,w,d,h+3,"NEW +30 STORAGE",true):g,{name:"battery"+i}); }
   { // the yard tag: stored / capacity, and whether it is charging or discharging this hour
     const bx=X(.65+cells*.85/2,8.55)-6, by=Y(.65+cells*.85/2,8.55)-40;
     const empty=stored===0, dir=NIGHT?(E.after<E.before?-1:E.after>E.before?1:0):0;
-    const txt=E.mode==="plan"?`CAPACITY ${Math.round(cap)}`:`${Math.round(stored)} / ${Math.round(cap)}`+(E.mode==="dusk"?" AT DUSK":E.mode==="morning"?" LEFT":"");
+    const txt=E.mode==="plan"?`CAPACITY ${Math.round(cap)}`+(capDraw>cap?` → ${Math.round(capDraw)}`:""):`${Math.round(stored)} / ${Math.round(cap)}`+(E.mode==="dusk"?" AT DUSK":E.mode==="morning"?" LEFT":"");
     const col=empty?"#ef6b6b":dir<0?"#f2c14e":dir>0?"#7dff9a":"#cfd6df", wdt=(empty?("EMPTY · 0 / "+Math.round(cap)).length:txt.length)*6.15+(dir?24:14);
     late+=`<g${empty?' class="pulse2"':""}><rect x="${(bx-wdt/2).toFixed(1)}" y="${by-11}" width="${wdt.toFixed(1)}" height="16" rx="8" fill="rgba(10,14,20,.78)" stroke="${col}" stroke-width="1"/>`+
       `<text x="${(bx-wdt/2+8).toFixed(1)}" y="${by+1}" font-family="Red Hat Mono,monospace" font-size="10" font-weight="600" fill="${col}">${empty?"EMPTY · 0 / "+Math.round(cap):txt}</text>`+
@@ -760,8 +787,9 @@ function sceneFrame(ph,state,tod){
 
   // ---- generation: wind turbines, in the energy park with the panels and batteries; they spin only while the night's wind feeds them ----
   const nTurb=Math.min(c.turbines+(state.ghost==="turbine"?1:0),7);
-  for(let i=0;i<nTurb;i++){ const gx=.24, gy=5.45+i*.7, ghost=state.ghost==="turbine"&&i===c.turbines, x=X(gx,gy), y=Y(gx,gy), spin=windNow>0;
-    addAt(gx-.06,gy-.06,.12,.12,97,(ghost?'<g class="ghost">':'')+`<ellipse cx="${x}" cy="${y}" rx="7" ry="3" fill="#000" opacity=".15"/><path d="M${x-2.4} ${y}L${x-1} ${y-70}L${x+1} ${y-70}L${x+2.4} ${y}Z" fill="${shade("#ffffff",1)}"/><g transform="translate(${x} ${y-70})"><g${spin?` class="spin" style="animation-duration:${(3.4/windNow).toFixed(2)}s"`:` transform="rotate(${i*23})"`}>${[0,120,240].map(a=>`<g transform="rotate(${a})"><path d="M0 0L-2 -24L0 -27L2 -24Z" fill="${shade("#ffffff",1)}"/><path d="M-1.6 -19L0 -27L1.6 -19Z" fill="${shade("#e8662f",1)}"/></g>`).join("")}</g></g><circle cx="${x}" cy="${y-70}" r="2.6" fill="${shade(spin?"#7dff9a":"#c9ced6",1)}"/>`+(ghost?'</g>':''),{name:"turbine"+i}); }
+  for(let i=0;i<nTurb;i++){ const gx=.24, gy=5.45+i*.7, nw=NEWB==="turbine"&&i===nTurb-1, x=X(gx,gy), y=Y(gx,gy), spin=windNow>0;
+    const tg=`<ellipse cx="${x}" cy="${y}" rx="7" ry="3" fill="#000" opacity=".15"/><path d="M${x-2.4} ${y}L${x-1} ${y-70}L${x+1} ${y-70}L${x+2.4} ${y}Z" fill="${shade("#ffffff",1)}"/><g transform="translate(${x} ${y-70})"><g${spin?` class="spin" style="animation-duration:${(3.4/windNow).toFixed(2)}s"`:` transform="rotate(${i*23})"`}>${[0,120,240].map(a=>`<g transform="rotate(${a})"><path d="M0 0L-2 -24L0 -27L2 -24Z" fill="${shade("#ffffff",1)}"/><path d="M-1.6 -19L0 -27L1.6 -19Z" fill="${shade("#e8662f",1)}"/></g>`).join("")}</g></g><circle cx="${x}" cy="${y-70}" r="2.6" fill="${shade(spin?"#7dff9a":"#c9ced6",1)}"/>`;
+    addAt(gx-.06,gy-.06,.12,.12,97,nw?freshG(tg,gx-.06,gy-.06,.12,.12,97,"NEW TURBINE"):tg,{name:"turbine"+i}); }
 
   // ================= placement helpers =================
   const onRoad=(gx,gy,r)=>(gy+r>4&&gy-r<5)||(gx+r>5&&gx-r<6);
@@ -786,7 +814,6 @@ function sceneFrame(ph,state,tod){
   // Every colour comes from aityx's answers for this hour. Poles are the streetlights; they sit only on kerbs that stay clear in every chapter.
   {   // all distribution lines run on the ground; streetlights are plain lamps beside them
     const dischg=NIGHT&&E.after<E.before, chg=NIGHT&&E.after>E.before, windOn=NIGHT&&c.turbines>0&&windNow>0, supply=dischg||windOn||chg;
-    const hSt=NIGHT?(state.lit>=P.houses?"flow":state.lit>0?"weak":"dead"):"idle";
     const hoSt=NIGHT&&P.has_hospital?(state.hosp?"flow":"dead"):"idle";
     const fSt=NIGHT&&P.has_factory&&E.facWanted?(state.fac?"flow":"dead"):"idle";
     const lSt=NIGHT&&P.has_lights&&E.lightsWanted?(state.lights?"flow":"dead"):"idle";
@@ -842,27 +869,19 @@ function sceneFrame(ph,state,tod){
     // each streetlight has a small ground connection point on the line beside its base
     const lineOn=NIGHT&&supply, poleK=lineOn?(lSt==="dead"?"weak":"flow"):"idle";
     Object.entries(LAMPS).forEach(([k,[gx,gy]])=>{ if(up[k]) dot(k==="F"||k==="G"?[KX,gy]:[gx,LY],poleK); });
-    // -- houses: from poles A and B, across the road into a service lane beside each column, then a branch to every front door --
-    const LANES=[[1.55,"A",[0,3,6]],[3.15,"A",[1,4,7]],[4.72,"B",[2,5,8]]];
-    LANES.forEach(([lx,pk,ids])=>{ const hs=ids.filter(i=>i<P.homes); if(!hs.length) return;
-      const anyLit=NIGHT&&hs.some(i=>i<state.lit), laneK=NIGHT?(anyLit?(hs.every(i=>i<state.lit)?"flow":"weak"):"dead"):"idle";
-      const far=Math.min(...hs.map(i=>slots[i][1]+.97)), px=LAMPS[pk][0];
-      ug([[px,LY],[lx,LY],[lx,far]],laneK); dot([lx,LY],laneK);
-      hs.forEach(i=>{ const [gx,gy]=slots[i], sy=gy+.97, hk=NIGHT?(i<state.lit?"flow":"dead"):"idle";
-        ug([[lx,sy],[gx+.68,sy]],hk); }); });
+    // -- blocks: from pole B, across the road, up a feeder on the east side of the grid, then a line along the front of each row to every door --
+    { const FX=4.72, rowK=r=>NIGHT?(rowLit(r)>=RW?"flow":rowLit(r)>0?"weak":"dead"):"idle", anyK=NIGHT?([...Array(RW).keys()].some(r=>rowLit(r)>0)?"flow":"dead"):"idle";
+      ug([[LAMPS.B[0],LY],[FX,LY],[FX,rowLineY(0)]],anyK); dot([FX,LY],anyK);
+      for(let r=0;r<RW;r++){ const ly=rowLineY(r), k=rowK(r), doors=[...Array(RW).keys()].map(c=>blockAt(r,c)[0]+.68*KB);
+        ug([[FX,ly],[Math.min(...doors),ly]],k); dot([FX,ly],k);
+        doors.forEach((dx,c)=>{ const dk=NIGHT?(c<rowLit(r)?"flow":"dead"):"idle"; ug([[dx,ly],[dx,blockAt(r,c)[1]+.9*KB]],dk); }); } }
     // -- hospital: from pole D along the kerb, across the road, up the open strip between the shops and the barn, into its east wall --
     const K0=[6.38,LY];
-    if(P.has_hospital){ ug([[7.6,LY],[8.44,LY],[8.44,2.05],[8.37,2.05]],hoSt); dot([8.37,2.05],hoSt);
-      if(P.homes>9){ const hk=NIGHT?(9<state.lit?"flow":"dead"):"idle"; ug([[8.44,2.05],[8.44,1.12],[9.05,1.12]],hk); dot([9.05,1.12],hk); } }
+    if(P.has_hospital){ ug([[7.6,LY],[8.44,LY],[8.44,2.05],[8.37,2.05]],hoSt); dot([8.37,2.05],hoSt); }
     // -- side-road branch: from the main line at the corner, down the east kerb past the two southern streetlights, with a tap into the factory --
     const kerbK=fSt==="flow"||lSt==="flow"?"flow":fSt==="dead"?"dead":supply?"flow":"idle";
     ug([[KX,LY],[KX,9.35]],kerbK); dot([KX,LY],(hoSt==="flow"||kerbK==="flow")?"flow":kerbK);
     if(P.has_factory){ ug([[KX,7.72],[6.9,7.72],[6.9,7.62]],fSt); dot([6.9,7.62],fSt); }
-    if(P.civic.length){ const CY=11.62, kOf=ks=>NIGHT?(ks.every(k=>civOn(k))?"flow":ks.some(k=>civOn(k))?"weak":"dead"):"idle";
-      const sides=[[P.civic.map((id,k)=>[id,k]).filter(([id])=>CIVIC[id].gx<5),4.87,[4.87,LY]],[P.civic.map((id,k)=>[id,k]).filter(([id])=>CIVIC[id].gx>6),KX,[KX,9.35]]];
-      sides.forEach(([list,kx,from])=>{ if(!list.length) return; const lk=kOf(list.map(([,k])=>k)), xs=list.map(([id])=>CIVIC[id].gx+CIVIC[id].w*.85);
-        const far=kx<5?Math.min(...xs):Math.max(...xs); ug([from,[kx,CY],[far,CY]],lk); dot([kx,CY],lk);
-        list.forEach(([id,k])=>{ const B=CIVIC[id], tx=B.gx+B.w*.85, hk=NIGHT?(civOn(k)?"flow":"dead"):"idle"; ug([[tx,CY],[tx,B.gy+B.d+.02]],hk); }); }); }
     window.__gridCheck={lamps:Object.entries(up).filter(([,v])=>v).map(([k])=>k),overhead:(late.match(/Q/g)||[]).length};
     // keep trees off every buried run
     ugPts.forEach(pts=>{ for(let i=0;i<pts.length-1;i++){ const [a,b]=pts[i], [c2,d]=pts[i+1]; zone(Math.min(a,c2)-.18,Math.min(b,d)-.18,Math.max(a,c2)+.18,Math.max(b,d)+.18); } });
@@ -902,6 +921,7 @@ function sceneFrame(ph,state,tod){
   const fleet=[["x",1,4.12,"car","#e5383b"]];
   if(TOWN) fleet.push(["x",-1,4.62,"car","#5b8ee0"],["y",1,5.12,"car","#f2c14e"],["x",-1,4.62,"bus","#f2c14e"]);
   if(IND) fleet.push(["y",-1,5.62,"car","#7fd6a8"],["x",1,4.12,"truck","#e9ecef"]);
+  if(calm()) fleet.length=0;   // SMIL is not covered by the reduced-motion CSS: no traffic then
   const WIN={x:[0,TC/2],y:[TC/2,TC]}, nextSlot={}, traffic={x:"",y:""};
   fleet.forEach(([ax,dir,lane,kind,col])=>{ const L=LEN[kind], span=(ax==="x"?NX:NY)-L, D=span/SPD, Z=ax==="x"?[4.9,6.1]:[3.9,5.1];
     // seconds into its run when the body overlaps the crossing box
@@ -942,86 +962,181 @@ function sceneFrame(ph,state,tod){
   if(SNOW){
     s+=fallLayer(70,3,(x,y)=>`<circle cx="${x}" cy="${y}" r="${1.3+(x%3)*.4}"/>`,-40,"snowf",9).replace('<g class="snowf"','<g class="snowf" fill="#ffffff" opacity=".9"');
     s+=fallLayer(50,11,(x,y)=>`<circle cx="${x}" cy="${y}" r=".9"/>`,-40,"snowf",14).replace('<g class="snowf"','<g class="snowf" fill="#ffffff" opacity=".6"'); }
+  // ---- easter eggs: only drawn, never part of the night aityx runs; each moves along with the hours of the night ----
+  if(state.egg&&typeof tod==="number"){ const h=tod, EG=state.egg, lerp=(a,b,t)=>a+(b-a)*t;
+    // a thing that walks from where it is at this hour to where it will be at the next one
+    const mover=(p0,p1,inner,dur=1.9,cls="eggmv")=>`<g class="${cls}" style="--x0:${p0[0].toFixed(1)}px;--y0:${p0[1].toFixed(1)}px;--x1:${p1[0].toFixed(1)}px;--y1:${p1[1].toFixed(1)}px;animation-duration:${dur}s;transform:translate(${p0[0].toFixed(1)}px,${p0[1].toFixed(1)}px)">${inner}</g>`;
+    const G2=(gx,gy)=>[X(gx,gy),Y(gx,gy)];
+    const person=(col,k=1,head="#f1c7a0")=>`<g class="eggbob"><ellipse cx="0" cy="0" rx="${3.5*k}" ry="${1.5*k}" fill="#000" opacity=".25"/><rect x="${-2*k}" y="${-9*k}" width="${4*k}" height="${7*k}" rx="${1.5*k}" fill="${col}"/><line x1="${-1*k}" y1="${-2.5*k}" x2="${-1.5*k}" y2="0" stroke="#2b2f36" stroke-width="${1.2*k}"/><line x1="${1*k}" y1="${-2.5*k}" x2="${1.5*k}" y2="0" stroke="#2b2f36" stroke-width="${1.2*k}"/><circle cx="0" cy="${-11.5*k}" r="${2.6*k}" fill="${head}"/></g>`;
+    if(EG==="money"){ // bills falling over the whole island, and a dollar sign over the town hall clock
+      let l=""; for(let i=0;i<70;i++){ const x=((i*137+11*53)%1040)-180, y=(i*71+29)%480, r=(i*47)%180;
+        for(const dy of [0,-480]) l+=`<g transform="translate(${x} ${y+dy}) rotate(${r})"><rect x="-6" y="-3" width="12" height="6" rx="1" fill="#7cd17c" stroke="#2f7a3a" stroke-width=".7"/><circle r="1.6" fill="none" stroke="#2f7a3a" stroke-width=".6"/></g>`; }
+      s+=`<g class="snowf" style="animation-duration:7s;${sync(7)}">${l}</g>`;
+      s+=`<g class="eggbob"><text x="360" y="40" text-anchor="middle" font-family="Red Hat Display,sans-serif" font-size="22" font-weight="800" fill="#7dff9a" stroke="#0a1a10" stroke-width="3" paint-order="stroke">$1,000,000,000,000</text></g>`; }
+    if(EG==="lizard"){ // from the pond to the barn: it rises, walks, then breathes fire on the barn while five heroes run west
+      const path=[[7.9,9.1],[8.6,7.6],[9.1,5.6],[9.3,3.9],[9.3,3.6],[9.3,3.6],[9.3,3.6]].map(([a,b])=>G2(a,b));
+      const big=Math.min(1,.35+h*.4), fire=h>=3;
+      const liz=`<g transform="scale(${(-big).toFixed(2)} ${big.toFixed(2)})"><ellipse cx="0" cy="0" rx="30" ry="8" fill="#000" opacity=".3"/>`+
+        `<path d="M10 -10Q40 -6 48 8Q30 0 8 -2Z" fill="#3f8f4a"/>`+                                   // tail
+        `<path d="M-14 0L-12 -30L12 -30L14 0Z" fill="#4fa35a"/><ellipse cx="0" cy="-38" rx="18" ry="22" fill="#4fa35a"/><ellipse cx="2" cy="-34" rx="9" ry="15" fill="#f2c27a"/>`+   // legs, body, belly
+        [-30,-44,-58].map((y,i)=>`<path d="M${14-i*2} ${y}l8 -4l-3 8z" fill="#2f7a3a"/>`).join("")+     // rounded back spikes
+        `<ellipse cx="-4" cy="-66" rx="14" ry="11" fill="#4fa35a"/><ellipse cx="-14" cy="-63" rx="8" ry="6" fill="#4fa35a"/><circle cx="-6" cy="-70" r="3.4" fill="#fff"/><circle cx="-7" cy="-70" r="1.6" fill="#111"/>`+
+        `<path d="M-14 -40q-8 4 -10 10M10 -40q8 4 10 10" stroke="#3f8f4a" stroke-width="5" stroke-linecap="round" fill="none"/>`+
+        (fire?`<path class="eggflame" d="M-20 -62Q-60 -70 -78 -40Q-56 -52 -22 -58Z" fill="#ff8a2a" opacity=".95"/><path class="eggflame" d="M-20 -62Q-50 -66 -64 -46Q-46 -54 -22 -60Z" fill="#ffd35a"/>`:"")+`</g>`;
+      s+=mover(path[h],path[h+1],liz,1.9,"eggmv eggwalk");
+      if(fire){ const [bx,by]=G2(9.05,1.9); [[-16,0],[0,-10],[14,-2],[-6,-22],[8,-28]].forEach(([dx,dy],i)=>s+=`<g class="eggfire" style="transform-origin:${bx+dx}px ${by+dy}px;${sync(.8,i*.17)}"><path d="M${bx+dx-7} ${by+dy}Q${bx+dx-6} ${by+dy-16} ${bx+dx} ${by+dy-26}Q${bx+dx+6} ${by+dy-16} ${bx+dx+7} ${by+dy}Z" fill="#ff7a2a"/><path d="M${bx+dx-3.5} ${by+dy}Q${bx+dx-3} ${by+dy-9} ${bx+dx} ${by+dy-15}Q${bx+dx+3} ${by+dy-9} ${bx+dx+3.5} ${by+dy}Z" fill="#ffe07a"/></g>`);
+        s+=glow(9.05,1.9,70,.45,"#ff7a2a"); }
+      ["#e5383b","#3f74c9","#f2c14e","#ff8fb3","#2b2f36"].forEach((col,i)=>{ const a=G2(lerp(8.6,0.6,h/6)-i*.32,4.45+(i%2)*.18), b=G2(lerp(8.6,0.6,(h+1)/6)-i*.32,4.45+(i%2)*.18);
+        s+=mover(a,b,person(col,1.25,"#f6f6f6"),1.9,"eggmv eggrun"); }); }
+    if(EG==="ufo"){ // the saucer comes in, beams a cow up over the barn field, and leaves with it
+      const sx=[[-40,40],[560,150],[566,150],[566,150],[566,150],[600,120],[820,-20]], cy=[0,0,-30,-70,-108,-200,-200], [fx,fy]=G2(9.05,3.15);
+      const saucer=`<g class="eggbob"><ellipse cx="0" cy="6" rx="34" ry="9" fill="#9aa6b5"/><ellipse cx="0" cy="3" rx="34" ry="7" fill="#c9d1da"/><ellipse cx="0" cy="-2" rx="14" ry="10" fill="#9fe3ff" opacity=".85"/>${[-24,-8,8,24].map((x,i)=>`<circle cx="${x}" cy="7" r="2" fill="${["#ff5a5a","#ffd35a","#5ad1ff","#7dff8a"][i]}"/>`).join("")}</g>`;
+      s+=mover(sx[h],sx[h+1],saucer);
+      if(h>=1&&h<=4){ s+=`<polygon points="${sx[h][0]-12},${sx[h][1]+12} ${sx[h][0]+12},${sx[h][1]+12} ${fx+30},${fy+6} ${fx-30},${fy+6}" fill="#c8f7ff" opacity=".28"/>`; }
+      if(h<=4){ const cow=`<g><ellipse cx="0" cy="-8" rx="11" ry="6.5" fill="#ffffff"/><ellipse cx="-4" cy="-9" rx="4" ry="3" fill="#2b2f36"/><ellipse cx="5" cy="-7" rx="3" ry="2.2" fill="#2b2f36"/><circle cx="-12" cy="-12" r="4.2" fill="#ffffff"/><ellipse cx="-14" cy="-10" rx="2.4" ry="1.6" fill="#f3a7b5"/>${[-7,-3,3,7].map(x=>`<line x1="${x}" y1="-3" x2="${x}" y2="2" stroke="#2b2f36" stroke-width="1.4"/>`).join("")}</g>`;
+        s+=mover([fx,fy+cy[h]],[fx,fy+cy[h+1]],cow); } }
+    if(EG==="carts"){ // three shopping carts, each pushed by a resident, down the main road, over and over
+      const a=G2(.3,4.62), b=G2(9.7,4.62);
+      ["#e36742","#3f74c9","#f2c14e"].forEach((col,i)=>{ const cart=`<g><path d="M-14 -10h12l-2 7h-9z" fill="none" stroke="#c9d1da" stroke-width="1.6"/><circle cx="-11" cy="-1" r="1.6" fill="#2b2f36"/><circle cx="-3" cy="-1" r="1.6" fill="#2b2f36"/><line x1="-2" y1="-10" x2="2" y2="-8" stroke="#c9d1da" stroke-width="1.6"/></g><g transform="translate(5 0)">${person(col,1.2)}</g>`;
+        s+=`<g class="eggmv eggrace" style="--x0:${a[0]}px;--y0:${a[1]}px;--x1:${b[0]}px;--y1:${b[1]}px;animation-duration:${(3.2+i*.35).toFixed(2)}s;animation-delay:-${(i*.9).toFixed(2)}s;transform:translate(${a[0]}px,${a[1]}px)">${cart}</g>`; }); }
+    if(EG==="conga"){ // ten residents in a line down the side road, a little further each hour
+      const cols=["#e36742","#3f74c9","#f2c14e","#9a5bd6","#5aa53d","#ff8fb3","#5ad1ff","#e0703a","#ffffff","#d9573f"];
+      cols.forEach((col,i)=>{ const g0=.6+h*1.7-i*.42, g1=.6+(h+1)*1.7-i*.42; if(g1<.2) return;
+        s+=mover(G2(5.42+(i%2)*.16,Math.max(.2,g0)),G2(5.42+(i%2)*.16,Math.max(.2,g1)),`<g class="eggconga" style="animation-delay:-${(i*.15).toFixed(2)}s">${person(col,1.15)}</g>`); }); }
+    if(EG==="diamond"){ // a resident strolls the main road's south sidewalk under a spinning green diamond
+      const way=[[6.4,5.3],[7.0,5.45],[7.6,5.3],[8.2,5.45],[8.8,5.3],[9.3,5.45],[8.7,5.3]].map(([a,b])=>G2(a,b));
+      s+=mover(way[h],way[h+1],`${person("#3f74c9",1.4)}<g transform="translate(0 -32)"><g class="eggspin"><path d="M0 -9L5 0L0 9L-5 0Z" fill="#59e36b" stroke="#1e7a2c" stroke-width=".8"/><path d="M0 -9L5 0L0 0Z" fill="#a6ffb0"/></g></g>`); }
+    if(EG==="llama"){ // a llama walks east along the main road's south kerb
+      const a=G2(lerp(.4,9.6,h/6),5.3), b=G2(lerp(.4,9.6,(h+1)/6),5.3);
+      const llama=`<g class="eggbob" transform="scale(1.3)"><ellipse cx="0" cy="0" rx="10" ry="3" fill="#000" opacity=".25"/>${[-6,-3,3,6].map(x=>`<line x1="${x}" y1="-8" x2="${x}" y2="0" stroke="#c8a77a" stroke-width="2"/>`).join("")}<ellipse cx="0" cy="-11" rx="10" ry="5.5" fill="#efe1c6"/><path d="M7 -13L9 -30L13 -30L11 -12Z" fill="#efe1c6"/><ellipse cx="13" cy="-31" rx="5" ry="3.2" fill="#efe1c6"/><path d="M9 -34l1 -5l2 4zM12 -34l2 -5l1 5z" fill="#d8c3a0"/><circle cx="14" cy="-32" r=".9" fill="#2b2f36"/><path d="M-10 -12q-4 2 -3 6" stroke="#efe1c6" stroke-width="2.4" fill="none"/></g>`;
+      s+=mover(a,b,llama); }
+  }
   return s;
 }
 function drawPlan(){
-  const P=PHASES[G.phase]; scene(G.phase,{city:G.city,tod:"day",energy:{mode:"plan"},ghost:live()&&G.state==="plan"?G.build:null});
-  $("m-hour").textContent="Day"; $("m-bat").textContent=`cap ${G.city.capacity}`; $("m-batbar").style.width="0%"; $("m-app").textContent="100%"; $("m-appbar").style.width="100%"; $("m-appbar").style.background="var(--ok)";
+  const P=PHASES[G.phase]; scene(G.phase,{city:G.city,tod:"day",energy:{mode:"plan"},ghost:live()&&G.state==="plan"?G.build:null,fresh:live()&&G.state==="plan"?G.build:null});
+  showEgg(false); $("m-hour").textContent="Day"; $("m-bat").textContent=`cap ${G.city.capacity}`; $("m-batbar").style.width="0%"; $("m-app").textContent="100%"; $("m-appbar").style.width="100%"; $("m-appbar").style.background="var(--ok)";
 }
 function drawNight(ph,a,h){
   const hs=V(a,"hours")||[], hr=hs[h]; if(!hr) return;
-  const P=PHASES[ph], cap=(V(a,"city_next")||{}).capacity||1, dusk=V(a,"dusk_battery");
+  const P=PHASES[ph], next=V(a,"city_next")||G.city, cap=(V(a,"capacity_now")??next.capacity)||1, dusk=V(a,"dusk_battery");   // tonight's capacity: the factory's storage comes in the morning
   // energy picture of this hour, straight from aityx: battery before and after the hour, who lost power since the last hour, what the rules wanted on
-  const energy={mode:"night",h,dusk,before:h===0?dusk:hs[h-1].battery,after:hr.battery,prevLit:h===0?P.houses:hs[h-1].houses_lit,lightsWanted:!!V(a,`h${h+1}_lights_wanted`),facWanted:!!V(a,"factory_at_night")};
+  const energy={mode:"night",h,dusk,before:h===0?dusk:hs[h-1].battery,after:hr.battery,prevRows:h===0?null:rowsLitAt(a,h),lightsWanted:P.has_lights,facWanted:P.has_factory};
   $("m-bat").textContent=Math.round(hr.battery); $("m-batbar").style.width=Math.max(0,Math.min(100,hr.battery/cap*100))+"%";
   const app=Math.round(hr.approval);
-  $("m-app").textContent=app+"%"; $("m-appbar").style.width=app+"%"; $("m-appbar").style.background=app>=90?"var(--ok)":app>=50?"var(--sun)":"var(--bad)";
-  scene(ph,{city:V(a,"city_next")||G.city,tod:h,lit:hr.houses_lit,lights:hr.lights_on,hosp:hr.hospital_on,fac:hr.factory_on,battery:hr.battery,energy},t=>{
+  $("m-app").textContent=app+"%"; $("m-appbar").style.width=app+"%"; $("m-appbar").style.background=app>=90?"var(--ok)":app>=PASS?"var(--sun)":"var(--bad)";
+  scene(ph,{city:{...next,capacity:cap},tod:h,rowsLit:rowsLitAt(a,h+1),fresh:G.build,egg:G.egg,lights:hr.lights_on,hosp:hr.hospital_on,fac:hr.factory_on,battery:hr.battery,energy},t=>{
     // the clock reads "Dusk" during the sunset that leads into 8 PM, then the step's own time
     if(t==="dusk"){ $("m-hour").textContent="Dusk"; setBanner("night","Dusk · night is falling"); return; }
-    $("m-hour").textContent=HOURS[h];
-    setBanner(P.has_hospital&&!hr.hospital_on?"out":"night",`${HOURS[h]} · ${hr.houses_lit} of ${P.houses} ${P.civic.length?"homes & buildings":"houses"} lit${P.has_hospital?(hr.hospital_on?" · hospital on":" · HOSPITAL DARK"):""}`);
+    $("m-hour").textContent=HOURS[h]; showEgg(true);
+    setBanner(P.has_hospital&&!hr.hospital_on?"out":"night",`${HOURS[h]} · ${hr.blocks_lit} of ${P.blocks} blocks lit${P.has_hospital?(hr.hospital_on?" · hospital on":" · HOSPITAL DARK"):""}`);
   });
 }
+// blocks with power in each row at a night hour (1 to 6), from aityx's lit_by_row: [row 1, row 2, ...]
+function rowsLitAt(a,hour){ const out=[]; (V(a,"lit_by_row")||[]).forEach(x=>{ if(x.hour===hour) out[x.row-1]=x.lit; }); return out; }
 function drawMorning(ph,a){
   // after the last night step: daylight returns; meters keep the night's final numbers from aityx
   const hrs=V(a,"hours")||[], hr=hrs[hrs.length-1]; if(!hr) return;
-  scene(ph,{city:V(a,"city_next")||G.city,tod:"morning",lit:hr.houses_lit,lights:false,hosp:hr.hospital_on,fac:hr.factory_on,battery:hr.battery,energy:{mode:"morning",after:hr.battery,dusk:V(a,"dusk_battery")}});
-  $("m-hour").textContent="Morning";
+  scene(ph,{city:V(a,"city_next")||G.city,tod:"morning",rowsLit:rowsLitAt(a,hrs.length),fresh:G.build,lights:false,hosp:hr.hospital_on,fac:hr.factory_on,battery:hr.battery,energy:{mode:"morning",after:hr.battery,dusk:V(a,"dusk_battery")}});
+  $("m-hour").textContent="Morning"; showEgg(false);
 }
+const WHY={};   // the call the receipt on the Why tab is of
 function renderReceipt(a){
+  if(CALL.res&&CALL.res.answers===a) Object.assign(WHY,CALL); else WHY.res=null;
+  if(WHY.res&&JRAW.res!==WHY.res) showCall(WHY.req,WHY.res,WHY.status,WHY.recorded);   // the Code tab was on an older night: on to this one
   // results first, then the receipts grouped; every value below is read from aityx's answer, nothing is computed here
-  const P=PHASES[G.phase], hs=V(a,"hours")||[], last=hs[hs.length-1]||{}, cap=(V(a,"city_next")||{}).capacity;
+  const P=PHASES[G.phase], hs=V(a,"hours")||[], last=hs[hs.length-1]||{}, cap=V(a,"capacity_now")??(V(a,"city_next")||{}).capacity;
   const ok=V(a,"passed"), st=V(a,"stars")||0, app=Math.round(V(a,"approval")), dusk=V(a,"dusk_battery");
   const tile=(lab,val,sub,cls="",wide)=>`<div class="tile ${cls}${wide?" wide":""}"><span>${lab}</span><b>${val}</b>${sub?`<small>${sub}</small>`:""}</div>`;
   const yes=v=>v===true||v===1;
   let h=`<div class="whyhead"><b>Night ${G.phase+1} · ${esc(P.name)}</b><span>${live()?"live · aityx":"recorded aityx game"}</span></div><div class="tiles">`;
   h+=tile("Outcome",ok?`<span class="stars" style="font-size:15px">${"★".repeat(st)}${"☆".repeat(3-st)}</span> Passed`:"Lost",ok?"":(yes(V(a,"hospital_failed"))?"The hospital went dark.":"Approval fell below the bar."),ok?"good":"bad");
-  h+=tile("Approval at dawn",`${app}%`,"Needs 50% to pass, 90% for three stars",app>=90?"good":app>=50?"warn":"bad");
+  h+=tile("Approval at dawn",`${app}%`,`Needs ${PASS}% to pass, 90% for three stars`,app>=90?"good":app>=PASS?"warn":"bad");
   h+=tile("Battery",`${Math.round(dusk)} → ${Math.round(last.battery)}`,`At dusk → left at 6 AM, of ${Math.round(cap)} capacity`,last.battery===0?"bad":"");
-  h+=tile(P.civic.length?"Homes & buildings lit at 6 AM":"Houses lit at 6 AM",`${last.houses_lit} of ${P.houses}`,`${V(a,"dark_house_hours")} house-hours in the dark`,last.houses_lit>=P.houses?"good":last.houses_lit>0?"warn":"bad");
+  h+=tile("Blocks lit at 6 AM",`${last.blocks_lit} of ${P.blocks}`,`${V(a,"dark_block_hours")} block-hours in the dark, ${P.rows} rows of ${P.rows}`,last.blocks_lit>=P.blocks?"good":last.blocks_lit>0?"warn":"bad");
   if(P.has_hospital) h+=tile("Hospital",yes(V(a,"hospital_failed"))?"Went dark":"On all night","",yes(V(a,"hospital_failed"))?"bad":"good");
-  if(P.has_factory) h+=tile("Factory",yes(V(a,"factory_at_night"))?`${V(a,"factory_hours")??0} of 6 hours`:"Off by your rule",yes(V(a,"factory_at_night"))?`+${(V(a,"factory_hours")||0)*5} storage`:"",(V(a,"factory_hours")||0)>0?"good":"");
+  if(P.has_factory) h+=tile("Factory",`${V(a,"factory_hours")??0} of 6 hours`,`+${(V(a,"factory_hours")||0)*FACTORY_STORAGE} storage`,(V(a,"factory_hours")||0)>0?"good":"");
   else h+=tile("Streetlights",`${V(a,"dark_light_hours")} dark hour${V(a,"dark_light_hours")===1?"":"s"}`,"when they should have been on",V(a,"dark_light_hours")?"warn":"good");
-  h+=`</div><div class="rulechips"><div>Off first: <b>${esc(V(a,"off_first")||"")}</b></div><div>Streetlights off after midnight: <b>${yes(V(a,"lights_off_after_midnight"))?"yes":"no"}</b></div>${P.has_factory?`<div>Factory at night: <b>${yes(V(a,"factory_at_night"))?"on":"off"}</b></div>`:""}</div>`;
-  const lines=V(a,"lines")||[], fmt=l=>/Hospital/.test(l.label)?(l.value?"on":"dark"):/Approval/.test(l.label)?Math.round(l.value)+"%":/Factory/.test(l.label)?(l.value?"yes":"no"):Math.round(l.value*10)/10;
-  const grp=[["Energy",/Battery|Wind/],["The city",/House|Streetlight|Factory|Hospital/],["Result",/Approval/]];
+  h+=`</div><div class="rulechips"><div>Off first: <b>${esc(V(a,"off_first")||"")}</b></div></div>`;
+  const lines=V(a,"lines")||[], fmt=l=>/Hospital/.test(l.label)?(!P.has_hospital?"—":l.value?"on":"dark"):/Approval/.test(l.label)?Math.round(l.value)+"%":/Factory/.test(l.label)&&!P.has_factory?"—":Math.round(l.value*10)/10;
+  const grp=[["Energy",/Battery|Wind/],["The city",/Block|Streetlight|Factory|Hospital/],["Result",/Approval/]];
   const used=new Set();
   grp.forEach(([g,re])=>{ const ls=lines.filter((l,i)=>!used.has(i)&&re.test(l.label)&&used.add(i)); if(!ls.length) return;
     h+=`<div class="rgroup"><div class="mono">${g}</div><div class="receipt">${ls.map(l=>`<div class="rline"><span><span class="src">rule</span>${esc(l.label)}</span><span class="v">${fmt(l)}</span><span class="why">${esc(l.why)}</span></div>`).join("")}</div></div>`; });
   const rest=lines.filter((l,i)=>!used.has(i)); if(rest.length) h+=`<div class="rgroup"><div class="mono">More</div><div class="receipt">${rest.map(l=>`<div class="rline"><span><span class="src">rule</span>${esc(l.label)}</span><span class="v">${fmt(l)}</span><span class="why">${esc(l.why)}</span></div>`).join("")}</div></div>`;
-  h+=`<details class="hours"><summary>Hour by hour <span class="note">what aityx answered for each step</span></summary><div class="inner" style="overflow-x:auto"><table class="htab"><tr><th>Time</th><th>Battery</th><th>Houses</th><th>Lights</th>${P.has_hospital?"<th>Hospital</th>":""}${P.has_factory?"<th>Factory</th>":""}<th>Approval</th></tr>`+
-    hs.map((r,i)=>`<tr><td>${HOURS[i]}</td><td>${Math.round(r.battery)}</td><td class="${r.houses_lit<P.houses?"off":""}">${r.houses_lit}/${P.houses}</td><td class="${r.lights_on?"on":"off"}">${r.lights_on?"on":"off"}</td>${P.has_hospital?`<td class="${r.hospital_on?"on":"off"}">${r.hospital_on?"on":"dark"}</td>`:""}${P.has_factory?`<td>${r.factory_on?"on":"off"}</td>`:""}<td>${Math.round(r.approval)}%</td></tr>`).join("")+`</table></div></details>`;
+  h+=`<details class="hours" open><summary>Hour by hour <span class="note">what aityx answered · click an hour to open it on the Code tab</span></summary><div class="inner" style="overflow-x:auto"><table class="htab"><tr><th>Time</th><th>Battery</th><th>Blocks</th><th>Lights</th>${P.has_hospital?"<th>Hospital</th>":""}${P.has_factory?"<th>Factory</th>":""}<th>Approval</th></tr>`+
+    hs.map((r,i)=>`<tr data-hour="${i}" title="Open ${HOURS[i]} in the response, on the Code tab"><td><button class="hbtn" type="button">${HOURS[i]}</button></td><td>${Math.round(r.battery)}</td><td class="${r.blocks_lit<P.blocks?"off":""}">${r.blocks_lit}/${P.blocks}</td><td class="${r.lights_on?"on":"off"}">${r.lights_on?"on":"off"}</td>${P.has_hospital?`<td class="${r.hospital_on?"on":"off"}">${r.hospital_on?"on":"dark"}</td>`:""}${P.has_factory?`<td>${r.factory_on?"on":"off"}</td>`:""}<td>${Math.round(r.approval)}%</td></tr>`).join("")+`</table></div></details>`;
   $("receipt").innerHTML=h;
 }
-const JHOT=new Set(["answers","passed","stars","approval","dusk_battery","hours","lines","city_next","hospital_failed","factory_all_night","dark_house_hours","dark_light_hours","decision_error","state","build","panels","capacity","turbines","houses","sun","wind","phase"]);
+const JHOT=new Set(["answers","passed","stars","approval","dusk_battery","capacity_now","hours","lines","city_next","hospital_failed","factory_hours","dark_block_hours","lit_by_row","dark_light_hours","decision_error","state","build","panels","capacity","turbines","rows","sun","wind","phase"]);
 const JOPEN=new Set(["$","$.answers","$.state"]);
+// a value written on one line: not an object or array, or one with no more than 4 entries, none of them nested
+const jflat=v=>{ if(v===null||typeof v!=="object") return true; const e=Object.values(v); return e.length<=4&&e.every(x=>x===null||typeof x!=="object"); };
 function jv(v,path,key){
-  // syntax-coloured, collapsible JSON; small objects stay on one line; highlighted keys are the ones the city is drawn from
+  // syntax-coloured, collapsible JSON; small objects stay on one line; highlighted keys are the ones the city is drawn from.
+  // A nested object or array carries its key in its own summary, so "key": { reads on one line, open or closed.
   if(v===null) return `<span class="jz">null</span>`;
-  if(typeof v==="string") return `<span class="js">"${esc(v)}"</span>`;
+  if(typeof v==="string") return `<span class="js">${esc(JSON.stringify(v))}</span>`;
   if(typeof v==="number") return `<span class="jn">${v}</span>`;
   if(typeof v==="boolean") return `<span class="jb">${v}</span>`;
   const arr=Array.isArray(v), ent=arr?v.map((x,i)=>[i,x]):Object.entries(v), o=arr?"[":"{", c=arr?"]":"}";
+  const jk=k=>`<span class="jk">${esc(JSON.stringify(k))}</span>: `;
   if(!ent.length) return `<span class="jz">${o}${c}</span>`;
-  if(ent.length<=4&&ent.every(([,x])=>x===null||typeof x!=="object")) return `${o} `+ent.map(([k,x])=>(arr?"":`<span class="jk">"${esc(k)}"</span>: `)+jv(x)).join(", ")+` ${c}`;
-  const open=JOPEN.has(path), row=([k,x])=>`<div class="jr${!arr&&JHOT.has(k)?" hot":""}">${arr?"":`<span class="jk">"${esc(k)}"</span>: `}${jv(x,path+"."+k,k)}</div>`;
+  if(jflat(v)) return `${o} `+ent.map(([k,x])=>(arr?"":jk(k))+jv(x)).join(", ")+` ${c}`;
+  const open=JOPEN.has(path), row=([k,x])=>`<div class="jr${!arr&&JHOT.has(k)?" hot":""}" data-p="${esc(path+"."+k)}">${arr||!jflat(x)?"":jk(k)}${jv(x,path+"."+k,arr?undefined:k)}</div>`;
   let body;
-  if(path==="$.answers"){ // the answers the city is drawn from first; the input echoes and per-hour steps folded into one group
+  if(path==="$.answers"){ // the answers the city is drawn from first; the rules' fixed numbers and per-hour steps folded into one group
     const hot=ent.filter(([k])=>JHOT.has(k)), rest=ent.filter(([k])=>!JHOT.has(k));
-    body=hot.map(row).join("")+(rest.length?`<details class="jmore"><summary><span class="jz">… ${rest.length} more answers (inputs echoed back and each hour's steps)</span></summary><div>${rest.map(row).join("")}</div></details>`:""); }
+    body=hot.map(row).join("")+(rest.length?`<details class="jmore"><summary><span class="jz">… ${rest.length} more answer${rest.length===1?"":"s"} (the rules' fixed numbers and each hour's steps)</span></summary><div>${rest.map(row).join("")}</div></details>`:""); }
   else body=ent.map(row).join("");
-  return `<details${open?" open":""}><summary>${o}<span class="jcount"> ${ent.length} ${arr?"items":"keys"} ${c}</span></summary><div class="jvb2">${body}</div>${c}</details>`;
+  return `<details data-p="${esc(path||"")}"${open?" open":""}><summary>${key===undefined?"":jk(key)}<span class="jm"></span>${o}<span class="jcount"> ${ent.length} ${arr?"item":"key"}${ent.length===1?"":"s"} ${c}</span></summary><div class="jvb2">${body}</div>${c}</details>`;
 }
 const JRAW={};
-function showCall(req,res,status){
-  JRAW.req=req; JRAW.res=res;
-  $("req").innerHTML=`<div class="jc">// POST ${esc(endpoint())}</div><div class="jc">// ${LIVE.conn&&LIVE.conn.source==="dev"?"no Authorization: the index server adds its dev key":"Authorization: Bearer aityx_sk_… (your key is never shown)"}</div>`+jv(req,"$");
-  $("res").innerHTML=`<div class="jc">// HTTP ${status}</div>`+(res==null?`<span class="jc">// no JSON body</span>`:jv(res,"$"));
+// recorded: the day a replayed call was recorded on aityx (nothing is sent now)
+// The anchors over each box: the parts worth showing first. [label, path, what it is]
+const JANCHORS={
+  res:[["stars","$.answers.stars","Stars for the night"],["approval","$.answers.approval","Approval at dawn"],
+    ["hours","$.answers.hours.value","Each night hour: battery, blocks lit, what was on"],["lit_by_row","$.answers.lit_by_row.value","Blocks with power in each row, each hour"],
+    ["lines","$.answers.lines.value","The night line by line, with the rule behind each: the Why tab"],["city_next","$.answers.city_next","What the city keeps for the next night"],
+    ["off_first","$.answers.off_first","Your list, as aityx read it"],["receipt","$.receipt","How aityx worked each answer out"]],
+  req:[["state","$.state","Tonight's inputs: the weather, the city, your build"],["inputs","$.decision.inputs","The inputs the rules declare"],
+    ["decisions","$.decision.decisions","The rules: every number and step of the night"],["off_first","$.decision.decisions.off_first","Your list, written into the rules"],
+    ["stars","$.decision.decisions.stars","The table that gives the stars"]]};
+// Opens a part of the request (box "req") or response ("res") by its path, every level above it too, and brings it into view.
+function jump(boxId,path){
+  const box=$(boxId), el=[...box.querySelectorAll(".jr")].find(r=>r.dataset.p===path); if(!el) return false;
+  for(let d=el.closest("details"); d&&box.contains(d); d=d.parentElement.closest("details")) d.open=true;   // the folded group of answers is one of them
+  const own=el.querySelector(":scope>details"); if(own) own.open=true;
+  document.querySelectorAll(".jr.at").forEach(r=>r.classList.remove("at")); el.classList.add("at");
+  box.scrollIntoView({block:"nearest"});   // the box in the pane, then the row in the box
+  box.scrollTop+=el.getBoundingClientRect().top-box.getBoundingClientRect().top-10;
+  (own?own.querySelector(":scope>summary"):el).scrollIntoView({block:"nearest"});   // a pane shorter than the box: the row's first line too
+  return true;
 }
+// again: a call shown once more for an hour of its receipt (it is not the last call made)
+const CALL={};   // the last call made or replayed
+function showCall(req,res,status,recorded,again){
+  JRAW.req=req; JRAW.res=res; if(!again) Object.assign(CALL,{req,res,status,recorded});
+  const head=recorded?["POST /v1/systemone",`recorded on aityx, ${recorded}: replayed here, nothing is sent`]
+    :["POST "+endpoint(),LIVE.conn&&LIVE.conn.source==="dev"?"no Authorization: the index server adds its dev key":"Authorization: Bearer aityx_sk_… (your key is never shown)"];
+  $("req").innerHTML=head.map(t=>`<div class="jc">// ${esc(t)}</div>`).join("")+jv(req,"$");
+  $("res").innerHTML=`<div class="jc">// HTTP ${status}</div>`+(res==null?`<span class="jc">// no JSON body</span>`:jv(res,"$"));
+  for(const id of ["req","res"]){ const box=$(id), has=new Set([...box.querySelectorAll(".jr")].map(r=>r.dataset.p));   // only the parts this call has
+    $(id+"-anchors").innerHTML=JANCHORS[id].filter(([,p])=>has.has(p)).map(([t,p,what])=>`<button class="janchor" type="button" data-jump="${esc(p)}" data-jv="${id}" title="${esc(what)}">${esc(t)}</button>`).join(""); }
+}
+// an anchor: that part of the box, opened. An hour of the Why tab: that hour in the response of its night, on the Code tab.
+document.addEventListener("click",e=>{
+  const a=e.target.closest(".janchor[data-jump]"); if(a){ jump(a.dataset.jv,a.dataset.jump); return; }
+  const tr=e.target.closest("tr[data-hour]"); if(!tr||!WHY.res) return;
+  if(RP.timer) stopReplay();   // a replay that runs on would put the next night over the hour just opened: Play goes on from here
+  if(JRAW.res!==WHY.res) showCall(WHY.req,WHY.res,WHY.status,WHY.recorded,true);   // a later night is running: back to the call this receipt is of
+  showTab("dev"); jump("res","$.answers.hours.value."+tr.dataset.hour);
+  if(!e.detail) $("tab-dev").focus({preventScroll:true});   // opened from the keyboard: the focus goes with it, to the tab now shown
+});
 document.addEventListener("click",async e=>{ const b=e.target.closest(".jvb"); if(!b) return; const box=$(b.dataset.jv);
   if(b.dataset.act==="open") box.querySelectorAll("details").forEach(d=>d.open=true);
-  if(b.dataset.act==="close") box.querySelectorAll("details").forEach((d,i)=>d.open=i===0||(b.dataset.jv==="res"&&d.parentElement&&d.parentElement.closest("details")===box.querySelector("details")&&d.previousElementSibling&&/answers/.test(d.previousElementSibling.textContent)));
+  // collapse: the outer braces stay open, and in the response the answers too (the highlighted ones)
+  if(b.dataset.act==="close") box.querySelectorAll("details").forEach(d=>d.open=d.dataset.p==="$"||(b.dataset.jv==="res"&&d.dataset.p==="$.answers"));
   if(b.dataset.act==="copy"&&JRAW[b.dataset.jv]!=null){ try{ await navigator.clipboard.writeText(JSON.stringify(JRAW[b.dataset.jv],null,2)); b.textContent="Copied ✓"; }catch(_){ b.textContent="Copy failed"; } setTimeout(()=>b.textContent="Copy",1600); } });
 function note(t,cls){ const n=$("live"); n.className="note"+(cls?" "+cls:""); n.textContent=t; }
 function ui(){
@@ -1045,27 +1160,30 @@ function ui(){
   const survived=G.stars.filter(x=>x!=null).length, recent=G.stars.map((x,i)=>[x,i]).filter(([x])=>x!=null).slice(-6);
   $("phases").innerHTML=`<div class="ncount"><span>NIGHT</span><b>${G.phase+1}</b></div><div class="ninfo"><b>${esc(P.name)}</b><span>${L?`Survived ${survived} · Best ${Math.max(bestNights,survived)}`:`Survived ${survived} · recorded game`}</span></div><div class="nstars" aria-label="Stars per night">${recent.map(([x,i])=>`<span title="Night ${i+1}">${"★".repeat(x)}${"☆".repeat(3-x)}</span>`).join("")}</div>`;
   $("ph-label").textContent=`Night ${G.phase+1}`; $("ph-title").textContent=P.name; $("ph-text").textContent=P.text;
-  $("facts").innerHTML=(P.civic.length?[["Homes",P.homes],["Buildings",P.civic.length]]:[["Houses",P.houses]]).concat([["Sunlight",`${P.sun}/10`],["Wind",P.wind.join(" ")],["Panels",G.city.panels],["Battery",G.city.capacity],["Turbines",G.city.turbines]]).map(([l,v])=>`<div class="fact">${l} <b>${esc(v)}</b></div>`).join("");
+  $("facts").innerHTML=([["Blocks",`${P.rows} × ${P.rows}`]]).concat([["Sunlight",`${P.sun}/10`],["Wind",P.wind.join(" ")],["Panels",G.city.panels],["Battery",G.city.capacity],["Turbines",G.city.turbines]]).map(([l,v])=>`<div class="fact">${l} <b>${esc(v)}</b></div>`).join("");
+  { // the forecast in the Play pane: what the build is chosen on (tonight), what comes next (tomorrow), and the room left
+    const N=ensurePhase(G.phase+1), chips=xs=>`<div class="facts">${xs.map(([l,v])=>`<div class="fact">${l} <b>${esc(v)}</b></div>`).join("")}</div>`;
+    const night=(Q,i)=>chips([["Blocks",`${Q.rows} × ${Q.rows}`],["Sun",`${Q.sun}/10`],["Wind",Q.wind.join(" ")]].concat(Q.grew?[["New","a row and a column"]]:Q.has_hospital&&!PHASES[i-1]?.has_hospital?[["New","hospital"]]:Q.has_factory&&!PHASES[i-1]?.has_factory?[["New","factory"]]:[]).concat(Q.wind.every(w=>w===0)?[["Calm","no wind"]]:[]).concat(Q.swing?[["Gusty",`wind ±${Q.swing} an hour`]]:[]).concat(Q.party.map(([r,h])=>["Party",`row ${r} · ${HOURS[h]}`])));
+    $("forecast").innerHTML=`<div class="fc"><b>Tonight · ${esc(P.name)}</b>${night(P,G.phase)}${G.state==="plan"?chips([["Something odd",`${eggChance()}% chance`]]):""}</div><div class="fc"><b>Tomorrow · night ${G.phase+2}</b>${night(N,G.phase+1)}</div>`+
+      `<div class="fc"><b>Your city</b>${chips([["Panels",`${G.city.panels} of ${ROOM.panel}`],["Turbines",`${G.city.turbines} of ${ROOM.turbine}`],["Battery",G.city.capacity]])}</div>`; }
   const BICON={panel:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15l4-9h14l-4 9z" fill="#2f6fd1" stroke="#cfe6ff" stroke-width="1.2"/><path d="M10 6l-4 9M15 6l-4 9M5 10.5h14" stroke="#cfe6ff" stroke-width=".9"/><path d="M12 15v5M8 20h8" stroke="#8d96a1" stroke-width="1.6"/></svg>',
     battery:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="14" height="13" rx="2" fill="#4f8a5b"/><rect x="18" y="10" width="2.5" height="5" rx="1" fill="#c9ced6"/><rect x="6.5" y="9" width="9" height="7" rx="1" fill="#5fd38a"/></svg>',
     turbine:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.4 22l.4-12h.4l.4 12z" fill="#e8eef3"/><g fill="#e8eef3"><path d="M12 10L12.8 2h-1.6z"/><path d="M12 10l7 3.8-.8 1.4z"/><path d="M12 10l-7 3.8.8 1.4z"/></g><circle cx="12" cy="10" r="1.6" fill="#e8662f"/></svg>'};
   $("buildbar").hidden=!(L&&G.state==="plan");
-  $("buildbar").innerHTML=`<span class="bblab">Day ${G.phase+1}<br>build one</span>`+Object.entries(BUILDS).map(([k,b])=>`<button class="bbtn" type="button" data-build="${k}" aria-pressed="${G.build===k}" ${plan?"":"disabled"} title="${esc(b.what)}">${BICON[k]}<span><b>${b.name}</b><small>${b.what}</small></span></button>`).join("")+`<button class="button primary bbgo" type="button" data-go ${plan?"":"disabled"}>${G.busy?"aityx is running…":"Start the night ▸"}</button>`;
-  $("builds").innerHTML=Object.entries(BUILDS).map(([k,b])=>`<button class="build" type="button" data-build="${k}" aria-pressed="${G.build===k}" ${plan?"":"disabled"}><b>${b.name}</b><span>${b.what}</span></button>`).join("");
+  $("buildbar").innerHTML=`<span class="bblab">Day ${G.phase+1}<br>build one</span>`+Object.entries(BUILDS).map(([k,b])=>`<button class="bbtn" type="button" data-build="${k}" aria-pressed="${G.build===k}" ${plan&&hasRoom(k,G.city)?"":"disabled"} title="${esc(hasRoom(k,G.city)?b.what:"No room left: the city has "+ROOM[k])}">${BICON[k]}<span><b>${b.name}</b><small>${hasRoom(k,G.city)?b.what:`No room left (${ROOM[k]})`}</small></span></button>`).join("")+`<button class="button primary bbgo" type="button" data-go ${plan?"":"disabled"}>${G.busy?"aityx is running…":"Start the night ▸"}</button>`;
+  $("builds").innerHTML=Object.entries(BUILDS).map(([k,b])=>`<button class="build" type="button" data-build="${k}" aria-pressed="${G.build===k}" ${plan&&hasRoom(k,G.city)?"":"disabled"}><b>${b.name}</b><span>${hasRoom(k,G.city)?b.what:`No room left (${ROOM[k]})`}</span></button>`).join("");
   const items=G.rules.order.filter(i=>i!=="factory"||P.has_factory);
-  $("order").innerHTML=items.map((it,i)=>`<div class="oi"><span class="n">${i+1}</span><span class="t">${ITEMS[it]}</span><button class="button" type="button" data-up="${it}" aria-label="Move ${ITEMS[it]} up" ${!plan||i===0?"disabled":""}>↑</button><button class="button" type="button" data-down="${it}" aria-label="Move ${ITEMS[it]} down" ${!plan||i===items.length-1?"disabled":""}>↓</button></div>`).join("")+
-    (P.has_hospital?`<div class="oi locked"><span class="n">🔒</span><span class="t">Hospital never goes dark (served first)</span></div>`:"");
-  $("t-lights").checked=G.rules.lightsMidnight; $("t-lights").disabled=!plan;
-  $("t-fac").checked=G.rules.factoryNight; $("t-fac").disabled=!plan; $("t-fac-row").hidden=!P.has_factory;
+  $("order").innerHTML=items.map((it,i)=>`<div class="oi"><span class="n">${i+1}</span><span class="t">${label(it)}${/^row/.test(it)?` <span class="note">${P.rows} blocks${P.party.filter(([r])=>r===+it.slice(3)).map(([,h])=>` · party ${HOURS[h]}`).join("")}</span>`:""}</span><button class="button" type="button" data-up="${it}" aria-label="Move ${label(it)} up" ${!plan||i===0?"disabled":""}>↑</button><button class="button" type="button" data-down="${it}" aria-label="Move ${label(it)} down" ${!plan||i===items.length-1?"disabled":""}>↓</button></div>`).join("")+
+    (P.has_hospital?`<div class="oi locked"><span class="n">🔒</span><span class="t">Hospital: served first, its power kept until morning</span></div>`:"");
   $("go").hidden=G.state!=="plan"; $("go").disabled=G.busy; $("go").textContent=G.busy?"aityx is running…":"Start the night";
   $("next").hidden=G.state!=="night"||!G.timer;
-  $("cont").hidden=true; $("retry").hidden=true;   // no last night, and a lost night ends the run
+  $("cont").hidden=!(L&&G.state==="won"); $("retry").hidden=true;   // Next day, in the pause after a night that was won; a lost night ends the run
   $("restart").classList.toggle("primary",G.state==="lost"); $("restart").classList.toggle("ghost",G.state!=="lost"); $("restart").textContent=G.state==="lost"?"Play again":"Start over";
   $("retry").textContent=G.state==="won"?"↺ Replay this night for more stars":"↺ Try this night again";
   ["s1","s2"].forEach(id=>$(id).classList.toggle("active",plan)); $("s3").classList.toggle("active",G.state!=="plan"||plan);
   const runEnd=r=>{ const ns=r.nights.map(x=>x.res.answers), last=ns[ns.length-1]; return {ns,n:ns.length,last,lived:last&&!V(last,"passed")?ns.length-1:ns.length}; };
   $("runs").innerHTML=RUNORDER.filter(k=>REC[k]).map(k=>{ const {lived}=runEnd(REC[k]);
-    return `<button class="runcard" type="button" data-run="${k}" aria-pressed="${RP.run===k}"><b>${esc(RUNTITLE[k]||REC[k].label)}</b><span class="rc-res"><strong>${lived}</strong>night${lived===1?"":"s"}</span></button>`; }).join("")||`<span class="note">No recorded games yet. Set your aityx key on the demos page to play live.</span>`;
+    return `<button class="runcard" type="button" data-run="${k}" aria-pressed="${RP.run===k}"><b>${esc(RUNTITLE[k]||REC[k].label)}</b><span class="rc-res"><strong>${lived}</strong>night${lived===1?"":"s"}</span></button>`; }).join("")||`<span class="note">No recorded games yet. Set your aityx key here to play live.</span>`;
   { const r=REC[RP.run]; if(!r){ $("rundetail").innerHTML=""; } else {
     const {ns,n,last}=runEnd(r), ev=[], nights=f=>ns.map((a,i)=>f(a,i)?i+1:0).filter(Boolean);
     const s3=ns.findIndex(a=>V(a,"stars")!==3), streak=s3<0?n:s3; if(streak>=2) ev.push(`★★★ on nights 1 to ${streak}`);
@@ -1079,7 +1197,7 @@ function ui(){
 
 function gameOver(n,endOfRecording){
   const d=$("win"); if(d.open) return;
-  const rec=live()&&!endOfRecording&&n>bestNights; if(rec){ bestNights=n; try{localStorage.setItem("outpost.nights.survived",bestNights);}catch(_){} }
+  const rec=live()&&!endOfRecording&&n>G.best0;   // a record: more nights than the best when this game began
   $("win-kicker").textContent=endOfRecording?"END OF THE RECORDING":"THE CITY WENT DARK";
   $("win-title").textContent=endOfRecording?`Still standing after ${n} night${n===1?"":"s"}.`:`The city survived ${n} night${n===1?"":"s"}.`;
   $("win-score").textContent=n;
@@ -1087,7 +1205,7 @@ function gameOver(n,endOfRecording){
   $("win-per").hidden=true; $("win-rec").hidden=!rec;
   $("win-text").textContent=!live()?(endOfRecording?"This recorded aityx game stops here. Set your aityx key and see how far your own city gets.":"That was a real game recorded on aityx. Set your aityx key and see if your city lasts longer."):`Every night ran on aityx with your rules. ${rec?"A new record.":`Your best: ${bestNights} night${bestNights===1?"":"s"}.`} Build differently and try again.`;
   $("win-again").textContent=!live()?"Set your aityx key to play":"Play again";
-  $("win-share").hidden=!live();
+  $("win-share").hidden=!live(); $("win-share").textContent="Copy my score";
   const c=$("confetti"); c.innerHTML=rec||n>=10?Array.from({length:40},(_,i)=>`<i style="left:${(i*37)%100}%;background:${["#f2c14e","#e36742","#a6d6b7","#9ab3eb"][i%4]};animation-delay:${(i%10)*.12}s"></i>`).join(""):"";
   $("win").querySelector(".lamp").textContent=endOfRecording||rec?"💡":"🌙";
   d.showModal();
@@ -1106,30 +1224,30 @@ $("keybtn").onclick=openKey;   // the header button (and the "Set your aityx key
 $("aityx-light").onclick=openKey;
 $("connretry").onclick=()=>checkKey();
 // the demos page (another tab) saved or forgot the key: check again at once
-addEventListener("storage",e=>{ if(e.key===null||e.key==="aityx.key"||e.key==="aityx.url") checkKey(); });
+addEventListener("storage",e=>{ if(e.key===null||e.key==="aityx.key"||e.key==="aityx.url") checkKey("again"); });
 // back to this tab: check again, at most once every 30 s (each check spends a request of the user's quota)
-addEventListener("focus",()=>{ if(Date.now()-lastCheck>30000) checkKey(); });
+addEventListener("focus",()=>{ if(Date.now()-lastCheck>30000) checkKey("quiet"); });
 $("recall").onclick=recordAll;
-$("go").onclick=()=>{ G.start={...G.city}; startNight(); };
+$("go").onclick=()=>{ if(Date.now()-(nextDay.at||0)<700) return;   // a click aimed at Next day, landing just after the day changed on its own
+  G.start={...G.city}; startNight(); };
 $("next").onclick=()=>{ clearInterval(G.timer); tick(); if(G.state==="night") G.timer=setInterval(tick,2000); };
-function nextDay(){ if(G.state!=="won") return; clearTimeout(nextDay.t); G.phase++; ensurePhase(G.phase); G.state="plan"; G.a=null; G.build="panel"; setBanner("",""); drawPlan(); note(`Day ${G.phase+1}. Build one thing and check your night rules, then press Start the night.`); ui(); }
+function nextDay(){ if(G.state!=="won") return; nextDay.at=Date.now(); clearTimeout(nextDay.t); G.phase++; ensurePhase(G.phase); G.rules.order=withRows(G.rules.order,PHASES[G.phase].rows); G.state="plan"; G.a=null; G.build=firstBuild(G.city); setBanner("",""); drawPlan(); note(`Day ${G.phase+1}. Build one thing and check your night rules, then press Start the night.`); ui(); }
 $("cont").onclick=nextDay;
 $("retry").onclick=()=>{ G.city={...G.start}; G.state="plan"; G.a=null; $("result").textContent=""; setBanner("",""); drawPlan(); note("Same night again. Change your build or your rules."); ui(); };
 $("restart").onclick=()=>{ clearInterval(G.timer); newGame(); drawPlan(); setBanner("",""); $("result").textContent=""; note("New city. How many nights can it last?"); ui(); };
-$("t-lights").onchange=e=>{ G.rules.lightsMidnight=e.target.checked; };
-$("t-fac").onchange=e=>{ G.rules.factoryNight=e.target.checked; };
-$("play").onclick=()=>{ if(RP.timer){ stopReplay(); return; } const run=REC[RP.run]; if(!run) return; if(RP.phase>=run.nights.length||(RP.phase===run.nights.length-1&&G.state!=="night"&&G.state!=="plan")) resetReplay(RP.run);
-  if(rTick()) RP.timer=setInterval(()=>{ if(!rTick()) stopReplay(); },2800); ui(); };   // slower than live (2 s) so a visitor can follow the night
-$("rnext").onclick=()=>{ stopReplay(); RP.hold=0; RP.picked=true; rTick(); };
+$("play").onclick=()=>{ if(RP.timer){ stopReplay(); return; } const run=REC[RP.run]; if(!run) return; if(RP.phase>=run.nights.length||(RP.phase===run.nights.length-1&&RP.hour>=0&&G.state!=="night")) resetReplay(RP.run);
+  const top=RP.phase===0&&RP.hour<0; if(rTick()){ RP.timer=setInterval(()=>{ if(!rTick()) stopReplay(); },2800); if(top) note(`Recorded aityx game "${run.label}" · recorded ${run.when}.`,"ok"); } ui(); };   // slower than live (2 s) so a visitor can follow the night
+$("rnext").onclick=()=>{ stopReplay(); const run=REC[RP.run]; if(run&&RP.phase>=run.nights.length-1&&RP.hour>=0&&G.state!=="night") return;   // the game is over: Play starts it again
+  RP.hold=0; RP.picked=true; rTick(); };
 document.addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b||b.disabled) return;
   if(b.dataset.go!==undefined&&b.closest("#buildbar")){ $("go").click(); return; }
   if(b.dataset.build){ G.build=b.dataset.build; ui(); if(G.state==="plan"&&live()) drawPlan(); }
   if(b.dataset.up||b.dataset.down){ const o=G.rules.order, it=b.dataset.up||b.dataset.down, P=PHASES[G.phase];
     const vis=o.filter(i=>i!=="factory"||P.has_factory), i=vis.indexOf(it), j=b.dataset.up?i-1:i+1; if(j<0||j>=vis.length) return;
-    [vis[i],vis[j]]=[vis[j],vis[i]]; G.rules.order=P.has_factory?vis:[...vis.slice(0,0),...vis,"factory"].filter((x,k,arr)=>arr.indexOf(x)===k); ui(); }
+    [vis[i],vis[j]]=[vis[j],vis[i]]; G.rules.order=o.map(x=>x==="factory"&&!P.has_factory?x:vis.shift()); ui(); }   // a factory not built yet keeps its place
   if(b.dataset.run) resetReplay(b.dataset.run); });
 
 drawPlan(); ui();
-if(!live()) note(Object.keys(REC).length?"Pick a recorded game and press Play. Every night you see is a real aityx call.":"No recorded games yet. Set your aityx key on the demos page to play live.");
+if(!live()) note(RUNORDER.some(k=>REC[k])?"Pick a recorded game and press Play. Every night you see is a real aityx call.":"No recorded games yet. Set your aityx key here to play live.");
 checkKey();
 })();

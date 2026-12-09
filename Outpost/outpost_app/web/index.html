@@ -608,8 +608,8 @@ body:not(.locked) #setkey{font-size:13px;padding:6px 11px;border-radius:9px;back
           <dt>Room</dt><dd>Up to 15 panels and 7 turbines. Batteries: no limit.</dd>
           <dt>Who gets power</dt><dd>Each hour, in one line: the hospital, then your list from the last to go dark to the first. None takes power that the ones before it will need until morning, beyond the wind those hours bring.</dd>
           <dt>Factory</dt><dd>+4 battery capacity for each hour it runs.</dd>
-          <dt>Approval</dt><dd>Starts at 100. −3 per block per hour in the dark, −2 per hour of dark streetlights.</dd>
-          <dt>Pass</dt><dd>The hospital never goes dark and approval at dawn is 55% or more.</dd>
+          <dt>Approval</dt><dd>The share of the night the blocks had power: every block, each of the 6 hours, counts the same (half the blocks dark all night is 50%). −3 per hour of dark streetlights.</dd>
+          <dt>Pass</dt><dd>The hospital never goes dark and approval at dawn is 70% or more.</dd>
           <dt>Growth</dt><dd>2 × 2 blocks on nights 1–5, then a row and a column more every five nights (3 × 3 from night 6, 4 × 4 from night 11, …). Each row of blocks is a line in your list; a new row goes just before the other rows. The hospital comes on night 2, the factory on night 3. After night 10 the weather of nights 6–10 comes round again, wilder each time.</dd>
         </dl>
         <p class="note">aityx computes every number: same inputs, same night. The page only draws it. The grid lines on the map are an illustration; the model counts energy for the whole city per hour, not per wire.</p>

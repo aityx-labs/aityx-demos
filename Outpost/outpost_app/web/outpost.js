@@ -41,7 +41,7 @@ const PASS=55;   // approval needed at dawn to pass the night
 const FACTORY_STORAGE=4;   // battery storage gained for each hour the factory runs
 const ROOM={panel:15,turbine:7};   // the most the city has room for (batteries: no limit)
 const hasRoom=(k,city)=>!ROOM[k]||city[k+"s"]<ROOM[k];
-const firstBuild=city=>["panel","turbine","battery"].find(k=>hasRoom(k,city));
+const ASK="What is the city building today?", GO="Confirm and start the night";   // asked every day; the button that starts the night once a build is picked
 const ITEMS={lights:"Streetlights",factory:"Factory"};
 const label=it=>ITEMS[it]||"Row "+it.slice(3);   // row1, row2, ...: a row of blocks
 const rowIds=n=>Array.from({length:n},(_,i)=>"row"+(i+1));
@@ -110,11 +110,10 @@ function decision(rules,P){
     "factory_hours":{type:"number",desc:"Hours the factory ran tonight",expr:H.map(h=>`(if h${h}_factory_on then 1 else 0)`).join(" + ")},
     "approval":{type:"number",desc:"City approval at dawn, 0 to 100",expr:"max(0, min(100, 100 - dark_block_hours * block_dark_penalty - dark_light_hours * lights_dark_penalty))"},
     "passed":{type:"boolean",desc:"The city made it: the hospital never went dark and approval stayed at or above the bar",expr:"not(hospital_failed) and approval >= pass_approval"},
-    "stars":{type:"number",desc:"Stars for the night",table:[["passed","approval","=> number","# why"],["false","-","0","The night was lost."],["-",">= 90","3","Almost nobody noticed the night."],["-",">= 70","2","Some blocks went dark, but the city coped."],["-","-","1","The city made it, barely."]]},
     "hours":{type:["Hour"],desc:"Each night hour, for drawing",expr:"["+H.map(h=>`{hour: ${h}, available: h${h}_avail, hospital_on: h${h}_hospital_on, lights_on: h${h}_lights_on, factory_on: h${h}_factory_on, blocks_lit: h${h}_blocks_lit, battery: h${h}_left, approval: h${h}_approval}`).join(", ")+"]"},
     "lit_by_row":{type:["RowHour"],desc:"Blocks with power in each row, each hour, for drawing",expr:"["+H.flatMap(h=>rows.map(r=>`{hour: ${h}, row: ${r.slice(3)}, lit: h${h}_${r}_lit}`)).join(", ")+"]"},
     "city_next":{type:"City",desc:"What the city keeps for the next night",expr:"{panels: panels_now, capacity: capacity_now + factory_hours * factory_storage, turbines: turbines_now}"},
-    "lines":{type:["Line"],desc:"The night, line by line, with the rule behind each",expr:"[{label: \"Battery at dusk\", value: dusk_battery, why: string(panels_now) + \" panels x sunlight \" + string(sun) + \" x \" + string(panel_yield) + \", up to \" + string(capacity_now)}, {label: \"Wind over the night\", value: (wind[1] + wind[2] + wind[3] + wind[4] + wind[5] + wind[6]) * turbines_now, why: (if turbines_now = 1 then \"1 turbine\" else string(turbines_now) + \" turbines\")}, {label: \"Block-hours in the dark\", value: dark_block_hours, why: string(blocks) + \" blocks; each dark hour costs \" + string(block_dark_penalty) + \" approval\"}, {label: \"Streetlight hours in the dark\", value: dark_light_hours, why: \"Each costs \" + string(lights_dark_penalty) + \" approval\"}, {label: \"Factory hours\", value: factory_hours, why: if has_factory then \"Only when the hospital and what is below it on your list have their power until morning. +\" + string(factory_hours * factory_storage) + \" battery storage for the next nights\" else \"No factory yet\"}, {label: \"Hospital\", value: if hospital_failed then 0 else 1, why: if has_hospital then (if hospital_failed then \"It went dark. The night is lost\" else \"Served first, with its power kept until morning: it stayed on\") else \"No hospital yet\"}, {label: \"Approval at dawn\", value: approval, why: \"You need \" + string(pass_approval) + \" to pass, 90 for three stars\"}]"}
+    "lines":{type:["Line"],desc:"The night, line by line, with the rule behind each",expr:"[{label: \"Battery at dusk\", value: dusk_battery, why: string(panels_now) + \" panels x sunlight \" + string(sun) + \" x \" + string(panel_yield) + \", up to \" + string(capacity_now)}, {label: \"Wind over the night\", value: (wind[1] + wind[2] + wind[3] + wind[4] + wind[5] + wind[6]) * turbines_now, why: (if turbines_now = 1 then \"1 turbine\" else string(turbines_now) + \" turbines\")}, {label: \"Block-hours in the dark\", value: dark_block_hours, why: string(blocks) + \" blocks; each dark hour costs \" + string(block_dark_penalty) + \" approval\"}, {label: \"Streetlight hours in the dark\", value: dark_light_hours, why: \"Each costs \" + string(lights_dark_penalty) + \" approval\"}, {label: \"Factory hours\", value: factory_hours, why: if has_factory then \"Only when the hospital and what is below it on your list have their power until morning. +\" + string(factory_hours * factory_storage) + \" battery storage for the next nights\" else \"No factory yet\"}, {label: \"Hospital\", value: if hospital_failed then 0 else 1, why: if has_hospital then (if hospital_failed then \"It went dark. The night is lost\" else \"Served first, with its power kept until morning: it stayed on\") else \"No hospital yet\"}, {label: \"Approval at dawn\", value: approval, why: \"You need \" + string(pass_approval) + \" to pass\"}]"}
   });
   // the player's list, shown in the model for reading
   D["off_first"]={type:"string",desc:"Player rule: what goes dark first when power runs short",expr:`"${rules.order.filter(it=>it!=="factory"||!P||P.has_factory).map(label).join(", then ")}"`};
@@ -217,16 +216,16 @@ async function saveKey(e){
 if(EMBED) document.getElementById("demoslink").hidden=true;
 const V=(a,k)=>{const x=a&&a[k]; if(x==null) return undefined; if(typeof x!=="object"||Array.isArray(x)) return x; for(const f of ["value","choice","number","date","noul","level","score"]) if(f in x) return x[f]; return x;};
 let bestNights=0; try{ bestNights=+localStorage.getItem("outpost.nights.survived.v5")||0; }catch(_){}
-const RULES_V=5; // v5: party hours and wind swings that grow night by night; v4: the city is a grid of blocks that grows every 5 nights, each row a line in the list
+const RULES_V=6; // v6: no star rating; v5: party hours and wind swings that grow night by night; v4: the city is a grid of blocks that grows every 5 nights, each row a line in the list
 const RUNORDER=Object.keys(PLANS);
 const RUNTITLE=Object.fromEntries(RUNORDER.map(k=>[k,PLANS[k].label]));
-const RUNINFO={best:"The longest game with the rows kept together in the list, and the most stars in it, found by trying every build and every such list. It builds all three, each when the forecast asks for it.",
+const RUNINFO={best:"The longest game with the rows kept together in the list, found by trying every build and every such list. It builds all three, each when the forecast asks for it.",
   turbines:"Builds nothing but wind turbines. Fine in the storms, but the first calm night, with no wind at all, finds too little stored: five panels cannot fill the battery.",
   rhythm:"Builds a turbine, a panel and a battery in turn, whatever the forecast says, with the factory first to go dark.",
   homes:"Puts every row of blocks first in line to go dark, and builds only panels. From night 3 the factory and the streetlights take the power the homes needed."};
 const freshRules=()=>({order:["lights","factory",...rowIds(GRID0)]});
 let G, RP={run:RUNORDER.find(k=>REC[k])||null,timer:0,phase:0,hour:-1,hold:0};
-function newGame(){ G={phase:0,city:{...START},start:{...START},build:"panel",rules:freshRules(),stars:[],state:"plan",a:null,hour:-1,timer:0,busy:false,eggOdds:0,egg:null,eggBag:[],best0:bestNights}; }
+function newGame(){ G={phase:0,city:{...START},start:{...START},build:null,rules:freshRules(),won:[],state:"plan",a:null,hour:-1,timer:0,busy:false,eggOdds:0,egg:null,eggBag:[],best0:bestNights}; }
 // Easter eggs: just for fun, drawn on the map and never sent to aityx, so they change no number in the game.
 // Each night the chance of one grows by 10 points (10% the first night); when one shows, the chance starts again from zero.
 const EGGS={
@@ -236,11 +235,21 @@ const EGGS={
   carts:"Residents race shopping carts down the main road at 2 AM. Nobody wins.",
   conga:"Ten residents dance a conga line down the side road. Nobody remembers who started it.",
   diamond:"A resident walks around with a green diamond over their head. Nobody asks.",
-  llama:"A llama crosses town. The splines are now fully reticulated."};
+  llama:"A llama crosses town. The splines are now fully reticulated.",
+  shooting:"A shooting star crosses the sky. You're lucky today: make a wish.",
+  excalibur:"A hand rises from the pond, holding a sword. It waits for someone worthy. It is very patient.",
+  tank:"The water tower was a spaceship all along. It is off for a spin and will be back by morning.",
+  house:"One of the homes has had a long night. It blinks its windows, yawns, and may well doze off.",
+  ward:"There is a party behind the hospital's top-floor windows. Doctor's orders.",
+  ducks:"A duck leads her ducklings down the middle of the main road. Everyone waits."};
+// an event only on a night that has what it plays with: a clear sky, the water tower (from night 2), the hospital
+const EGG_OK={shooting:P=>P.wx!=="storm", tank:(P,ph)=>ph>=1, ward:P=>P.has_hospital};
 const eggChance=()=>Math.min(100,(G.eggOdds||0)+10);
 function rollEgg(){
   G.eggOdds=eggChance(); G.egg=null;
-  if(Math.random()*100<G.eggOdds){ if(!G.eggBag||!G.eggBag.length) G.eggBag=Object.keys(EGGS).sort(()=>Math.random()-.5); G.egg=G.eggBag.pop(); G.eggOdds=0; }
+  if(Math.random()*100<G.eggOdds){ const P=ensurePhase(G.phase), ok=k=>!EGG_OK[k]||EGG_OK[k](P,G.phase);
+    if(!G.eggBag||!G.eggBag.some(ok)) G.eggBag=Object.keys(EGGS).sort(()=>Math.random()-.5);   // each one once, in a new order, before any comes again
+    const i=G.eggBag.findIndex(ok); G.egg=G.eggBag.splice(i,1)[0]; G.eggOdds=0; }
 }
 function showEgg(on){ const el=$("egg"); if(!el) return; const t=on&&G.egg?EGGS[G.egg]:"";
   if(!t){ el.hidden=true; el.dataset.egg=""; return; }
@@ -285,7 +294,7 @@ function checkKey(how){
     if(res.status===400&&code==="invalid_request"){
       if(same) Object.assign(LIVE.conn,c); else LIVE.conn=c;   // the same key: the same object, so a night that is running is not taken for stale
       setConn("ok",`Live mode is ready, on ${c.whose}: your nights run on aityx.`);
-      if(!same){ clearInterval(G.timer); stopReplay(); newGame(); drawPlan(); setBanner("",""); $("result").textContent=""; note("Connected. Night 1: build something, check your rules, start the night.","ok"); ui(); }
+      if(!same){ clearInterval(G.timer); stopReplay(); newGame(); drawPlan(); setBanner("",""); $("result").textContent=""; note(`Connected. Day 1: ${ASK.toLowerCase()} Pick it, check your night rules, then confirm and start the night.`,"ok"); ui(); }
       return; }
     if(res.status===401||res.status===403){ dropLive(); setConn("invalid",c.source==="user"?`aityx answered ${said}: set a new key here.`:`aityx did not accept the dev key (${said}).`); return; }
     if(!same) dropLive();
@@ -294,15 +303,15 @@ function checkKey(how){
   } finally{ checking=null; } })();
 }
 async function startNight(){
-  if(!live()||G.busy||G.state!=="plan") return;
+  if(!live()||G.busy||G.state!=="plan"||!G.build) return;   // nothing picked yet: the button is off
   G.busy=true; ui(); note("aityx is running the night…");
   // Start over, a new key or a key gone while aityx answers: G or the connection is another one, and the answer is dropped.
   const game=G, conn=LIVE.conn, stale=()=>G!==game||LIVE.conn!==conn;
-  let r; try{ r=await callNight(G.phase,G.city,G.build,G.rules); }catch(e){ game.busy=false; if(stale()){ if(G===game){ note(""); ui(); } return; } note(e.name==="AbortError"?"aityx did not answer in 30 s. Start the night again.":"Couldn't reach aityx. Check your connection, then start the night again.","warn"); setConn("error","Couldn't reach aityx on the last night. Start the night again to retry."); return; }
+  let r; try{ r=await callNight(G.phase,G.city,G.build,G.rules); }catch(e){ game.busy=false; if(stale()){ if(G===game){ note(""); ui(); } return; } note(e.name==="AbortError"?"aityx did not answer in 30 s. Confirm and start the night again.":"Couldn't reach aityx. Check your connection, then confirm and start the night again.","warn"); setConn("error","Couldn't reach aityx on the last night. Confirm and start the night again to retry."); return; }
   game.busy=false; if(stale()){ if(G===game){ note(""); ui(); } return; }
   showCall(r.req,r.res,r.status);
   if(r.status===401||r.status===403){ dropLive(); note("aityx stopped accepting this key. Set a new one here to keep playing live.","warn"); setConn("invalid","aityx stopped accepting this key. Set a new one here to keep playing live."); showTab("play"); return; }
-  if(!r.res&&r.status>=500){ note(`aityx couldn't run this night (HTTP ${r.status}).`,"warn"); setConn("error",`aityx answered HTTP ${r.status}. Start the night again to retry.`); return; }
+  if(!r.res&&r.status>=500){ note(`aityx couldn't run this night (HTTP ${r.status}).`,"warn"); setConn("error",`aityx answered HTTP ${r.status}. Confirm and start the night again to retry.`); return; }
   if(r.err){ note(`aityx couldn't run this night: ${r.err}`,"warn"); ui(); return; }
   if(CONN.state!=="ok") CONN.state="ok";
   G.a=r.res.answers; G.state="night"; G.hour=-1; note(""); rollEgg();
@@ -314,12 +323,12 @@ function tick(){
   G.hour++; drawNight(G.phase,G.a,G.hour); ui();
 }
 function endNight(){
-  const a=G.a, ok=V(a,"passed"), st=V(a,"stars");
+  const a=G.a, ok=V(a,"passed");
   drawMorning(G.phase,a); // daylight returns when the night ends (drawing only)
   G.state=ok?"won":"lost"; renderReceipt(a);
-  if(ok){ G.stars[G.phase]=Math.max(G.stars[G.phase]||0,st); G.city=V(a,"city_next");
-    if(live()){ const s=G.stars.filter(x=>x!=null).length; if(s>bestNights){ bestNights=s; try{localStorage.setItem("outpost.nights.survived.v5",s);}catch(_){} } }   // the best is kept night by night, so Start over doesn't drop it
-    $("result").innerHTML=`Night ${G.phase+1} survived <span class="stars">${"★".repeat(st)}${"☆".repeat(3-st)}</span> Approval ${Math.round(V(a,"approval"))}%.`;
+  if(ok){ G.won[G.phase]=true; G.city=V(a,"city_next");
+    if(live()){ const s=G.won.filter(Boolean).length; if(s>bestNights){ bestNights=s; try{localStorage.setItem("outpost.nights.survived.v5",s);}catch(_){} } }   // the best is kept night by night, so Start over doesn't drop it
+    $("result").innerHTML=`Night ${G.phase+1} survived · approval ${Math.round(V(a,"approval"))}%.`;
     setBanner("ok",`Morning · the city made it`);
     if(live()){ clearTimeout(nextDay.t); nextDay.t=setTimeout(nextDay,3200); }   // the next day starts on its own
   } else {
@@ -360,6 +369,7 @@ function demoPick(night,prev,done){
   const ord=o=>o.filter(i=>i!=="factory"||P.has_factory);
   const rules=(o,mv=[])=>`<span class="lab">Night rules · off first</span><span class="dpo">${ord(o).map(i=>`<span class="${mv.includes(i)?"moved":""}">${label(i)}</span>`).join("›")}</span>`;
   $("dpbuild").innerHTML=$("buildbar").innerHTML; $("dpbuild").querySelectorAll("button").forEach(b=>{ b.disabled=false; b.setAttribute("aria-pressed","false"); b.tabIndex=-1; });
+  { const d=$("dpbuild").querySelector(".bbq .mono"); if(d) d.textContent="Day "+(RP.phase+1); }   // the day being picked
   $("dprules").innerHTML=rules(p.order);
   box.classList.remove("out"); box.hidden=false; gh.hidden=false;
   const W=wrap.getBoundingClientRect(); gh.style.transition="none"; gh.style.transform=`translate(${W.width*.85}px,-140px)`; gh.getBoundingClientRect(); gh.style.transition="";
@@ -371,7 +381,6 @@ function demoPick(night,prev,done){
   const mv=ordChanged?[...(pc.join()!==rc.join()?[far]:[]),...ro.filter(x=>!po.includes(x))]:[];   // the item that moved furthest, then any row that joined
   if(ordChanged) steps.push([()=>{ const ch=[...$("dprules").querySelectorAll(".dpo span")]; to(ch[po.indexOf(mv[0])]||ch[ch.length-1]); },()=>{ $("dprules").innerHTML=rules(r.order,mv); }]);
   steps.push([()=>to($("dpbuild").querySelector(`[data-build="${night.build}"]`)),()=>{ const b=$("dpbuild").querySelector(`[data-build="${night.build}"]`); if(b) b.setAttribute("aria-pressed","true"); }]);
-  steps.push([()=>to($("dpbuild").querySelector("[data-go]")),()=>{}]);
   let i=0, t=0;
   const next=()=>{ if(!RP.picking){ end(); return; }
     if(i>=steps.length){ t=setTimeout(()=>{ box.classList.add("out"); gh.hidden=true; t=setTimeout(()=>{ box.hidden=true; done(); },300); },350); return; }
@@ -467,7 +476,7 @@ function previewNext(ph){
     const keep=G.phase; G.phase=ph; ui(); G.phase=keep;   // labels follow the map; the replay itself moves to this night on its next tick
   },400);
 }
-const SCENE_CSS=`.spin{animation:sp 2.4s linear infinite;transform-box:fill-box;transform-origin:center}@keyframes sp{to{transform:rotate(360deg)}}.spin.fast{animation-duration:.7s}.smoke circle{animation:sm 3s ease-out infinite}@keyframes sm{from{transform:translateY(6px);opacity:.7}to{transform:translateY(-12px);opacity:0}}.smoke.wind circle{animation-name:smw;animation-duration:1.6s}@keyframes smw{from{transform:translate(0,4px);opacity:.7}to{transform:translate(-30px,-2px);opacity:0}}.rain{animation:rn .6s linear infinite}@keyframes rn{to{transform:translate(-110px,480px)}}.snowf{animation:sf 9s linear infinite}@keyframes sf{to{transform:translate(-40px,480px)}}.flash{opacity:0;animation:fl 7s linear infinite}@keyframes fl{0%,86%{opacity:0}87%{opacity:.45}88%{opacity:.05}90%{opacity:.3}93%,100%{opacity:0}}.bolt{opacity:0;animation:bo 7s linear infinite}@keyframes bo{0%,86%{opacity:0}87%,89.5%{opacity:1}90.5%,100%{opacity:0}}.sway{animation:sw 2.2s ease-in-out infinite alternate}@keyframes sw{from{transform:rotate(-6deg)}to{transform:rotate(5deg)}}.windline{opacity:0;animation:wl 2.6s linear infinite}@keyframes wl{0%{transform:translateX(-160px);opacity:0}15%,80%{opacity:.75}100%{transform:translateX(620px);opacity:0}}.ripple{animation:rp 1.4s ease-out infinite}@keyframes rp{from{transform:scale(.4);opacity:.9}to{transform:scale(1.8);opacity:0}}.ghost{opacity:.5;animation:gho 1.4s ease-in-out infinite}@keyframes gho{50%{opacity:.9}}.grow{animation:grow .65s cubic-bezier(.2,.9,.3,1.12) both}@keyframes grow{from{transform:scaleY(0);opacity:0}45%{opacity:1}to{transform:scaleY(1);opacity:1}}.dust{opacity:0;animation:dust .9s ease-out both}@keyframes dust{0%{opacity:0;transform:scale(.3)}25%{opacity:.75}100%{opacity:0;transform:scale(1.7)}}.flash1{opacity:0;animation:f1 1.1s ease-out .15s both}@keyframes f1{0%{opacity:0}8%{opacity:.75}20%{opacity:.1}30%{opacity:.5}100%{opacity:0}}.fadein{animation:fi .5s ease both}@keyframes fi{from{opacity:0}to{opacity:1}}.flow{animation:fw 1.4s linear infinite}@keyframes fw{to{stroke-dashoffset:-14}}.flow.slow{animation-duration:2.8s}.glint{opacity:0;animation:gl 3.4s ease-in-out infinite}@keyframes gl{0%,58%,100%{opacity:0}74%{opacity:var(--gl,.5)}}.flick{opacity:0;animation:fk 1.1s linear 1 both}@keyframes fk{0%{opacity:1}20%{opacity:.15}35%{opacity:.9}55%{opacity:0}70%{opacity:.6}100%{opacity:0}}.alarm{opacity:0;animation:al 1.4s ease-out 3 both}@keyframes al{from{transform:scale(.6);opacity:.9}to{transform:scale(1.25);opacity:0}}.chev{animation:cv 1.6s ease-in-out infinite}.chev.up{animation-name:cvu}@keyframes cv{0%{transform:translateY(-2px);opacity:0}40%{opacity:1}100%{transform:translateY(3px);opacity:0}}@keyframes cvu{0%{transform:translateY(2px);opacity:0}40%{opacity:1}100%{transform:translateY(-3px);opacity:0}}.chv{opacity:.2;animation:cvf 1.2s linear infinite}@keyframes cvf{0%,100%{opacity:.18}25%{opacity:1}55%{opacity:.18}}.pulse2{animation:p2 .9s ease-in-out 3}@keyframes p2{50%{opacity:.35}}.eggmv{animation:emv 1.9s linear forwards}@keyframes emv{from{transform:translate(var(--x0),var(--y0))}to{transform:translate(var(--x1),var(--y1))}}.eggrace{animation-iteration-count:infinite}.eggbob{animation:ebb .45s ease-in-out infinite alternate}@keyframes ebb{to{transform:translateY(-2px)}}.eggconga{animation:ecg .5s ease-in-out infinite alternate}@keyframes ecg{from{transform:translateX(-2px)}to{transform:translate(2px,-1px)}}.eggspin{animation:esp 1.6s linear infinite}@keyframes esp{50%{transform:scaleX(.15)}}.eggfire{animation:efi .8s ease-in-out infinite alternate}@keyframes efi{to{transform:scale(1.15,1.3)}}.eggflame{animation:efl .25s ease-in-out infinite alternate}@keyframes efl{to{opacity:.6}}.disco{animation:dsc .5s steps(2) infinite}@keyframes dsc{50%{opacity:.15}}.pnote{animation:pn 1.2s ease-out infinite}@keyframes pn{from{transform:translateY(4px);opacity:0}30%{opacity:1}to{transform:translateY(-10px);opacity:0}}.fresh{animation:frs 1.6s ease-in-out infinite}@keyframes frs{0%,100%{filter:drop-shadow(0 0 1.5px #7dff9a)}50%{filter:drop-shadow(0 0 7px #7dff9a)}}.freshring{animation:frr 1.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center}@keyframes frr{50%{opacity:.32;transform:scale(1.12)}}.freshtag{animation:frt 1.6s ease-in-out infinite}@keyframes frt{50%{transform:translateY(-3px)}}@media (prefers-reduced-motion:reduce){.flow,.glint,.chev,.chv,.pulse2,.freshring,.freshtag{animation:none}.fresh{animation:none;filter:drop-shadow(0 0 4px #7dff9a)}.eggmv,.eggbob,.eggconga,.eggspin,.eggfire,.eggflame,.disco,.pnote{animation:none}.chv{opacity:.7}.flick{animation:none;opacity:0}.alarm{animation:none;opacity:.6}.ghost{animation:none}.grow,.fadein{animation:none}.dust,.flash1{animation:none;opacity:0}.spin,.smoke circle,.rain,.snowf,.sway,.ripple{animation:none}.flash,.bolt,.windline{animation:none;opacity:0}}`;
+const SCENE_CSS=`.spin{animation:sp 2.4s linear infinite;transform-box:fill-box;transform-origin:center}@keyframes sp{to{transform:rotate(360deg)}}.spin.fast{animation-duration:.7s}.smoke circle{animation:sm 3s ease-out infinite}@keyframes sm{from{transform:translateY(6px);opacity:.7}to{transform:translateY(-12px);opacity:0}}.smoke.wind circle{animation-name:smw;animation-duration:1.6s}@keyframes smw{from{transform:translate(0,4px);opacity:.7}to{transform:translate(-30px,-2px);opacity:0}}.rain{animation:rn .6s linear infinite}@keyframes rn{to{transform:translate(-110px,480px)}}.snowf{animation:sf 9s linear infinite}@keyframes sf{to{transform:translate(-40px,480px)}}.flash{opacity:0;animation:fl 7s linear infinite}@keyframes fl{0%,86%{opacity:0}87%{opacity:.45}88%{opacity:.05}90%{opacity:.3}93%,100%{opacity:0}}.bolt{opacity:0;animation:bo 7s linear infinite}@keyframes bo{0%,86%{opacity:0}87%,89.5%{opacity:1}90.5%,100%{opacity:0}}.sway{animation:sw 2.2s ease-in-out infinite alternate}@keyframes sw{from{transform:rotate(-6deg)}to{transform:rotate(5deg)}}.windline{opacity:0;animation:wl 2.6s linear infinite}@keyframes wl{0%{transform:translateX(-160px);opacity:0}15%,80%{opacity:.75}100%{transform:translateX(620px);opacity:0}}.ripple{animation:rp 1.4s ease-out infinite}@keyframes rp{from{transform:scale(.4);opacity:.9}to{transform:scale(1.8);opacity:0}}.ghost{opacity:.5;animation:gho 1.4s ease-in-out infinite}@keyframes gho{50%{opacity:.9}}.grow{animation:grow .65s cubic-bezier(.2,.9,.3,1.12) both}@keyframes grow{from{transform:scaleY(0);opacity:0}45%{opacity:1}to{transform:scaleY(1);opacity:1}}.dust{opacity:0;animation:dust .9s ease-out both}@keyframes dust{0%{opacity:0;transform:scale(.3)}25%{opacity:.75}100%{opacity:0;transform:scale(1.7)}}.flash1{opacity:0;animation:f1 1.1s ease-out .15s both}@keyframes f1{0%{opacity:0}8%{opacity:.75}20%{opacity:.1}30%{opacity:.5}100%{opacity:0}}.fadein{animation:fi .5s ease both}@keyframes fi{from{opacity:0}to{opacity:1}}.flow{animation:fw 1.4s linear infinite}@keyframes fw{to{stroke-dashoffset:-14}}.flow.slow{animation-duration:2.8s}.glint{opacity:0;animation:gl 3.4s ease-in-out infinite}@keyframes gl{0%,58%,100%{opacity:0}74%{opacity:var(--gl,.5)}}.flick{opacity:0;animation:fk 1.1s linear 1 both}@keyframes fk{0%{opacity:1}20%{opacity:.15}35%{opacity:.9}55%{opacity:0}70%{opacity:.6}100%{opacity:0}}.alarm{opacity:0;animation:al 1.4s ease-out 3 both}@keyframes al{from{transform:scale(.6);opacity:.9}to{transform:scale(1.25);opacity:0}}.chev{animation:cv 1.6s ease-in-out infinite}.chev.up{animation-name:cvu}@keyframes cv{0%{transform:translateY(-2px);opacity:0}40%{opacity:1}100%{transform:translateY(3px);opacity:0}}@keyframes cvu{0%{transform:translateY(2px);opacity:0}40%{opacity:1}100%{transform:translateY(-3px);opacity:0}}.chv{opacity:.2;animation:cvf 1.2s linear infinite}@keyframes cvf{0%,100%{opacity:.18}25%{opacity:1}55%{opacity:.18}}.pulse2{animation:p2 .9s ease-in-out 3}@keyframes p2{50%{opacity:.35}}.eggmv{animation:emv 1.9s linear forwards}@keyframes emv{from{transform:translate(var(--x0),var(--y0))}to{transform:translate(var(--x1),var(--y1))}}.eggrace{animation-iteration-count:infinite}.eggbob{animation:ebb .45s ease-in-out infinite alternate}@keyframes ebb{to{transform:translateY(-2px)}}.eggconga{animation:ecg .5s ease-in-out infinite alternate}@keyframes ecg{from{transform:translateX(-2px)}to{transform:translate(2px,-1px)}}.eggspin{animation:esp 1.6s linear infinite}@keyframes esp{50%{transform:scaleX(.15)}}.eggfire{animation:efi .8s ease-in-out infinite alternate}@keyframes efi{to{transform:scale(1.15,1.3)}}.eggflame{animation:efl .25s ease-in-out infinite alternate}@keyframes efl{to{opacity:.6}}.disco{animation:dsc .5s steps(2) infinite}@keyframes dsc{50%{opacity:.15}}.eggblink{animation:ebl 3.2s linear infinite;transform-box:fill-box;transform-origin:50% 0}@keyframes ebl{0%,84%{transform:scaleY(0)}89%,94%{transform:scaleY(1)}to{transform:scaleY(0)}}.eggyawn{animation:eyw 6.4s ease-in-out infinite;transform-box:fill-box;transform-origin:center}@keyframes eyw{0%,48%{transform:scale(.55,.14)}64%,84%{transform:scale(1,1)}to{transform:scale(.55,.14)}}.eggshoot{animation:esh 6s ease-in infinite}@keyframes esh{0%{transform:translate(0,0);opacity:0}3%{opacity:1}22%{transform:translate(var(--dx),var(--dy));opacity:0}to{transform:translate(var(--dx),var(--dy));opacity:0}}.pnote{animation:pn 1.2s ease-out infinite}@keyframes pn{from{transform:translateY(4px);opacity:0}30%{opacity:1}to{transform:translateY(-10px);opacity:0}}.fresh{animation:frs 1.6s ease-in-out infinite}@keyframes frs{0%,100%{filter:drop-shadow(0 0 1.5px #7dff9a)}50%{filter:drop-shadow(0 0 7px #7dff9a)}}.freshring{animation:frr 1.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center}@keyframes frr{50%{opacity:.32;transform:scale(1.12)}}.freshtag{animation:frt 1.6s ease-in-out infinite}@keyframes frt{50%{transform:translateY(-3px)}}@media (prefers-reduced-motion:reduce){.flow,.glint,.chev,.chv,.pulse2,.freshring,.freshtag{animation:none}.fresh{animation:none;filter:drop-shadow(0 0 4px #7dff9a)}.eggmv,.eggbob,.eggconga,.eggspin,.eggfire,.eggflame,.disco,.pnote,.eggshoot,.eggyawn{animation:none}.eggshoot{transform:translate(calc(var(--dx)*.5),calc(var(--dy)*.5))}.eggblink{animation:none;transform:scaleY(0)}.chv{opacity:.7}.flick{animation:none;opacity:0}.alarm{animation:none;opacity:.6}.ghost{animation:none}.grow,.fadein{animation:none}.dust,.flash1{animation:none;opacity:0}.spin,.smoke circle,.rain,.snowf,.sway,.ripple{animation:none}.flash,.bolt,.windline{animation:none;opacity:0}}`;
 function sceneFrame(ph,state,tod){
   // Isometric island city in a soft "toy" style. Grid 10x10; x=(gx-gy)*TW/2, y=(gx+gy)*TH/2.
   // Only drawing: every number shown in the game comes from aityx. Each night is a chapter of the same city:
@@ -510,6 +519,11 @@ function sceneFrame(ph,state,tod){
   <rect x="-80" width="840" height="480" fill="url(#${SKY})"/>`;
   if(LT.glow) s+=`<ellipse cx="640" cy="190" rx="300" ry="130" fill="url(#${HG})" opacity="${LT.glow[1]}"/>`;
   if(LT.stars) for(let i=0;i<60;i++) s+=`<circle cx="${(i*97+13)%840-80}" cy="${(i*53)%150}" r="${i%7?0.9:1.6}" fill="#ffffff" opacity="${((i%3?.55:.85)*LT.stars).toFixed(2)}"/>`;
+  if(state.egg==="shooting"&&typeof tod==="number"&&!STORM){ // an odd night event in the sky: a shooting star, behind the city
+    // one place for the whole night (two frames cross-fade at each hour, and must draw the same star), in sky no card or roof covers at any screen size
+    const [x0,y0]=[[440,6],[500,34],[470,14],[505,48],[455,22],[490,10]][ph%6], dx=120, dy=37, an=Math.atan2(dy,dx), c=Math.cos(an), n=Math.sin(an);
+    const tail=(len,w,op)=>`<line x1="${(-len*c).toFixed(1)}" y1="${(-len*n).toFixed(1)}" x2="0" y2="0" stroke="#fffbe8" stroke-width="${w}" stroke-linecap="round" opacity="${op}"/>`;
+    s+=`<g transform="translate(${x0} ${y0})"><g class="eggshoot" style="--dx:${dx}px;--dy:${dy}px;${sync(6)}">${tail(70,1,.3)}${tail(38,1.6,.55)}${tail(14,2.4,.95)}<circle r="5" fill="#fff6c8" opacity=".3"/><circle r="2.2" fill="#ffffff"/></g></g>`; }
   if(LT.moon){ const M="mn"+fid, my=SNOW?54:52, mr=SNOW?21:20;
     s+=`<mask id="${M}"><rect x="-80" width="840" height="480" fill="#fff"/><circle cx="650" cy="${my-7}" r="${mr-1}" fill="#000"/></mask><g opacity="${LT.moon}">`+(SNOW?`<circle cx="640" cy="54" r="34" fill="#cfe2ff" opacity=".12"/>`:"")+
       `<circle cx="640" cy="${my}" r="${mr}" fill="${SNOW?"#eef4ff":"#ffe08a"}" mask="url(#${M})"/></g>`; }
@@ -649,6 +663,13 @@ function sceneFrame(ph,state,tod){
       if(on) for(let k=0;k<8;k++){ const [x,y]=pt(gx-.02+k*.15,gy+d+.1,h-3).split(",").map(Number); g+=`<circle cx="${x}" cy="${y}" r="1.4" fill="${["#ff5a5a","#ffd35a","#5ad1ff","#7dff8a"][k%4]}"/>`; } }
     g+=poly([pt(gx+.44,gy+d,13),pt(gx+.6,gy+d,13),pt(gx+.6,gy+d,0),pt(gx+.44,gy+d,0)],shade("#a8683a",1));
     g+=winF(gx+.12,gy+d,h-6,on)+winF(gx+.72,gy+d,h-6,on)+winS(gx+w,gy+.35,h-6,on,.2);
+    if(NIGHT&&state.egg==="house"&&r===RW-1&&c===0){ // an odd night event: this home's front windows are eyes and its door yawns; without power it sleeps
+      const [fx,fy]=pt(gx+.52,gy+d,h-9).split(",").map(Number), eyes=[-10.5,10.5];
+      g+=`<g transform="translate(${fx} ${fy}) skewY(26.565)">`+(on
+        ?eyes.map((x,k)=>`<circle cx="${x}" cy="-1" r="4.8" fill="#fff7d6" stroke="#2b2f36" stroke-width=".8"/><circle cx="${x+1}" cy="-.4" r="2.1" fill="#2b2f36"/><circle cx="${x+.3}" cy="-1.2" r=".7" fill="#fff"/><rect class="eggblink" x="${x-5.4}" y="-6.4" width="10.8" height="10.8" rx="5" fill="${shade("#f3ead8",1)}" stroke="#2b2f36" stroke-width=".6" style="${sync(3.2)}"/>`).join("")+
+          `<g class="eggyawn" style="${sync(6.4)}"><ellipse cx="0" cy="8" rx="4.4" ry="5.6" fill="#3a1f1a"/><ellipse cx="0" cy="11" rx="2.6" ry="1.9" fill="#e5727f"/></g>`
+        :eyes.map(x=>`<path d="M${x-4.5} -1q4.5 3.6 9 0" fill="none" stroke="#cfd6df" stroke-width="1.4" stroke-linecap="round"/>`).join("")+
+          `<ellipse cx="0" cy="8" rx="1.8" ry="1.4" fill="#3a1f1a"/><text class="pnote" x="13" y="-13" font-size="10" font-weight="700" fill="#cfe6ff">z</text><text class="pnote" x="19" y="-23" font-size="13" font-weight="700" fill="#cfe6ff" style="animation-delay:-.6s">Z</text>`)+`</g>`; }
     if(NIGHT){ const [mx,my]=pt(gx+.68,gy+d,6).split(",").map(Number), mc=on?"#6fe0ff":"#ef6b6b";   // service point beside the door: this block's connection to the grid
       g+=(on?`<circle cx="${mx}" cy="${my}" r="4.2" fill="${mc}" opacity=".28"/>`:"")+`<rect x="${mx-1.8}" y="${my-2.2}" width="3.6" height="4.4" rx="1" fill="${on?mc:"#5a2a30"}" stroke="${on?"#e8fdff":"#ef6b6b"}" stroke-width=".6"/>`; }
     if(on) g+=glow(gx+.5,gy+d+.35,26,.2);
@@ -682,12 +703,15 @@ function sceneFrame(ph,state,tod){
         g+=poly([pt(tx,ty+tw,th),pt(tx+tw,ty+tw,th),ap],shade(SNOW?SNOWC:"#3f74c9",1))+poly([pt(tx+tw,ty,th),pt(tx+tw,ty+tw,th),ap],shade(SNOW?SNOWC:"#2f5ea8",1)); }
       else g+=box(gx+.12,gy+.14,.4,.08,h+8,"#ffffff",aw[i],aw[i],h);
       add(gx,gy,gx+w,gy+d+.2,top,rise(g,gx,gy,w,d,1,.3+i*.12),{name:"shop"+i,parts:[[gx,gy,gx+w,gy+d+.2,h],i===1?[gx+.17,gy+.16,gx+.47,gy+.46,h+37]:[gx+.12,gy+.14,gx+.52,gy+.22,h+8]]}); } }
+  let eggTank=null;
   // ---- town landmarks: the water tower (stays all game) and a bandstand in the park (paved over by industry) ----
   if(TOWN){ const gx=4.5, gy=9.6, x=X(gx,gy), y=Y(gx,gy), lg=shade("#8b939c",1);
-    const g=`<ellipse cx="${x}" cy="${y}" rx="16" ry="6" fill="#000" opacity=".15"/>`+[[-11,4],[11,4],[-6,-3],[6,-3]].map(([dx,dy])=>`<line x1="${x+dx}" y1="${y+dy}" x2="${x+dx*.45}" y2="${y-40}" stroke="${lg}" stroke-width="2"/>`).join("")+
+    const sh=`<ellipse cx="${x}" cy="${y}" rx="16" ry="6" fill="#000" opacity=".15"/>`;
+    const g=[[-11,4],[11,4],[-6,-3],[6,-3]].map(([dx,dy])=>`<line x1="${x+dx}" y1="${y+dy}" x2="${x+dx*.45}" y2="${y-40}" stroke="${lg}" stroke-width="2"/>`).join("")+
       `<line x1="${x-9}" y1="${y-14}" x2="${x+9}" y2="${y-26}" stroke="${lg}" stroke-width="1"/><line x1="${x+9}" y1="${y-14}" x2="${x-9}" y2="${y-26}" stroke="${lg}" stroke-width="1"/>`+
       `<ellipse cx="${x}" cy="${y-40}" rx="14" ry="5" fill="${shade("#79aad0",1)}"/><rect x="${x-14}" y="${y-62}" width="28" height="22" fill="${shade("#8fc0e3",1)}"/><rect x="${x}" y="${y-62}" width="14" height="22" fill="#000" opacity=".12"/><rect x="${x-14}" y="${y-55}" width="28" height="3" fill="${shade("#ffffff",1)}" opacity=".8"/><ellipse cx="${x}" cy="${y-62}" rx="15" ry="5" fill="${shade(SNOW?SNOWC:"#cf5a38",1)}"/><path d="M${x-15} ${y-62}L${x} ${y-75}L${x+15} ${y-62}Z" fill="${shade(SNOW?SNOWC:"#e36742",1)}"/>`;
-    add(gx-.22,gy-.22,gx+.22,gy+.22,75,rise(g,gx-.2,gy-.2,.4,.4,1,.5),{name:"watertower"}); }
+    if(NIGHT&&state.egg==="tank") eggTank={g,x,y};   // an odd night event: it lifts off
+    else add(gx-.22,gy-.22,gx+.22,gy+.22,75,rise(sh+g,gx-.2,gy-.2,.4,.4,1,.5),{name:"watertower"}); }
   if(TOWN&&!IND){ const gx=7.3, gy=6.6, w=.5, d=.5, h=13, post=shade("#f3ead8",1), R=SNOW?SNOWC:"#d9573f";
     let g=poly(quad([gx-.08,gy-.08],[gx+w+.08,gy+d+.08],1.5),shade("#d8cfc0",1));
     [[gx,gy],[gx+w,gy],[gx,gy+d],[gx+w,gy+d]].forEach(([a,b])=>g+=`<line x1="${X(a,b)}" y1="${Y(a,b)}" x2="${X(a,b)}" y2="${Y(a,b)-h}" stroke="${post}" stroke-width="1.6"/>`);
@@ -704,6 +728,13 @@ function sceneFrame(ph,state,tod){
     g+=poly([pt(gx+.9,gy+.7,h),pt(gx+1.2,gy+.7,h),pt(gx+1.2,gy+1.5,h),pt(gx+.9,gy+1.5,h)],cross)+poly([pt(gx+.65,gy+.95,h),pt(gx+1.45,gy+.95,h),pt(gx+1.45,gy+1.25,h),pt(gx+.65,gy+1.25,h)],cross);
     if(LIT&&on) g+=glow(gx+1.05,gy+1.1,40,.3,"#ff4d4f");
     for(let f=0;f<3;f++){ for(let i=0;i<5;i++) g+=winF(gx+.12+i*.4,gy+d,h-8-f*15,LIT&&on,.2,9); for(let i=0;i<4;i++) g+=winS(gx+w,gy+.15+i*.42,h-8-f*15,LIT&&on,.22,9); }
+    if(NIGHT&&LIT&&on&&state.egg==="ward"){ // an odd night event: a party behind the top-floor windows
+      const cols=["#ff5ad1","#5ad1ff","#ffd35a","#7dff8a","#ff8a2a"];
+      for(let i=0;i<5;i++){ const a=gx+.12+i*.4, [hx,hy]=pt(a+.1,gy+d,h-13.5).split(",").map(Number);
+        g+=poly([pt(a,gy+d,h-8),pt(a+.2,gy+d,h-8),pt(a+.2,gy+d,h-17),pt(a,gy+d,h-17)],cols[i],`class="disco" style="animation-delay:-${(i*.13).toFixed(2)}s"`)+
+          `<g class="eggbob" style="animation-delay:-${(i*.11).toFixed(2)}s"><circle cx="${hx}" cy="${hy}" r="1.9" fill="#2b2f36"/><rect x="${hx-1.6}" y="${hy+1.6}" width="3.2" height="3" fill="#2b2f36"/></g>`; }
+      const [nx,ny]=pt(gx+.9,gy+d,h+4).split(",").map(Number);
+      g+=`<text class="pnote" x="${nx-16}" y="${ny}" font-size="13" fill="#ffd35a">♪</text><text class="pnote" x="${nx+8}" y="${ny+6}" font-size="15" fill="#ff5ad1" style="animation-delay:-.5s">♫</text>`+glow(gx+1,gy+d+.3,44,.3,"#ff5ad1"); }
     g+=poly([pt(gx+.75,gy+d,14),pt(gx+1.35,gy+d,14),pt(gx+1.35,gy+d+.35,12),pt(gx+.75,gy+d+.35,12)],shade("#7fc4ee",1))+poly([pt(gx+.85,gy+d,12),pt(gx+1.25,gy+d,12),pt(gx+1.25,gy+d,0),pt(gx+.85,gy+d,0)],LIT&&on?WARMW:shade("#9fd3ef",1));
     if(NIGHT){ const [mx,my]=pt(gx+w,gy+1.55,7).split(",").map(Number), mc=state.hosp?"#6fe0ff":"#ef6b6b";   // service point where the hospital's line arrives
       g+=(state.hosp?`<circle cx="${mx}" cy="${my}" r="5" fill="${mc}" opacity=".3"/>`:"")+`<rect x="${mx-2.2}" y="${my-2.6}" width="4.4" height="5.2" rx="1" fill="${state.hosp?mc:"#5a2a30"}" stroke="${state.hosp?"#e8fdff":"#ef6b6b"}" stroke-width=".6"/>`; }
@@ -1010,6 +1041,25 @@ function sceneFrame(ph,state,tod){
       const a=G2(lerp(.4,9.6,h/6),5.3), b=G2(lerp(.4,9.6,(h+1)/6),5.3);
       const llama=`<g class="eggbob" transform="scale(1.3)"><ellipse cx="0" cy="0" rx="10" ry="3" fill="#000" opacity=".25"/>${[-6,-3,3,6].map(x=>`<line x1="${x}" y1="-8" x2="${x}" y2="0" stroke="#c8a77a" stroke-width="2"/>`).join("")}<ellipse cx="0" cy="-11" rx="10" ry="5.5" fill="#efe1c6"/><path d="M7 -13L9 -30L13 -30L11 -12Z" fill="#efe1c6"/><ellipse cx="13" cy="-31" rx="5" ry="3.2" fill="#efe1c6"/><path d="M9 -34l1 -5l2 4zM12 -34l2 -5l1 5z" fill="#d8c3a0"/><circle cx="14" cy="-32" r=".9" fill="#2b2f36"/><path d="M-10 -12q-4 2 -3 6" stroke="#efe1c6" stroke-width="2.4" fill="none"/></g>`;
       s+=mover(a,b,llama); }
+    if(EG==="excalibur"){ // a hand lifts a sword out of the pond, a little more each hour, then holds it up
+      const sink=[62,40,18,0,0,0,0], ex=px+6, ey=py+1, CL="ex"+fid, up=h>=2;
+      const sword=`<g${up?' class="eggbob"':""}><rect x="-3.2" y="-15" width="6.4" height="16" rx="2.4" fill="#e8f0ff" stroke="#9fb4c8" stroke-width=".6"/><circle cx="0" cy="-17" r="4.2" fill="#f1c7a0"/>`+
+        `<circle cx="0" cy="-11.5" r="2" fill="#f2c14e"/><rect x="-1.3" y="-25" width="2.6" height="12" fill="#7a4a2a"/><rect x="-8" y="-27.5" width="16" height="3" rx="1.2" fill="#f2c14e" stroke="#9a7420" stroke-width=".5"/>`+
+        `<path d="M-2.6 -27.5L-2.6 -54L0 -60L2.6 -54L2.6 -27.5Z" fill="#eef6ff" stroke="#8fa6bd" stroke-width=".7"/><line x1="0" y1="-29" x2="0" y2="-55" stroke="#b9cadb" stroke-width=".8"/></g>`;
+      s+=`<clipPath id="${CL}"><rect x="${ex-60}" y="${ey-140}" width="120" height="141"/></clipPath>`+(up?`<ellipse cx="${ex}" cy="${ey-36}" rx="34" ry="40" fill="#cfe9ff" opacity=".14"/>`:"")+
+        `<g clip-path="url(#${CL})">${mover([ex,ey+sink[h]],[ex,ey+sink[h+1]],sword)}</g>`+
+        [[15,5.5,.75],[25,9,.4]].map(([rx,ry,o])=>`<ellipse cx="${ex}" cy="${ey+1}" rx="${rx}" ry="${ry}" fill="none" stroke="#ffffff" stroke-width="1" opacity="${o}"/>`).join("")+
+        (up?[[-9,-50],[8,-40],[-5,-30]].map(([dx,dy],i)=>`<path class="disco" style="animation-duration:1.1s;animation-delay:-${(i*.37).toFixed(2)}s" d="M${ex+dx} ${ey+dy-4}l1.2 2.8l2.8 1.2l-2.8 1.2l-1.2 2.8l-1.2 -2.8l-2.8 -1.2l2.8 -1.2z" fill="#ffffff"/>`).join(""):""); }
+    if(EG==="tank"&&eggTank){ // the water tower rumbles, lifts off on a flame and leaves; a scorched patch stays until morning
+      const {g:tg,x:tx,y:ty}=eggTank, off=[[0,0],[0,-5],[8,-90],[70,-230],[230,-470]];
+      s+=`<ellipse cx="${tx}" cy="${ty}" rx="${h?17:16}" ry="${h?6.5:6}" fill="${h?"#2a1c14":"#000"}" opacity="${h?".45":".15"}"/>`;
+      if(h<4){ const ship=tg+[-8,0,8].map(dx=>`<circle cx="${tx+dx}" cy="${ty-49}" r="2.2" fill="#9fe3ff" stroke="#3f6f8f" stroke-width=".5"/>`).join("")+
+          `<g class="eggflame"><path d="M${tx-9} ${ty-39}Q${tx} ${ty-(h?2:22)} ${tx+9} ${ty-39}Z" fill="#ff8a2a"/><path d="M${tx-5} ${ty-39}Q${tx} ${ty-(h?14:28)} ${tx+5} ${ty-39}Z" fill="#ffe07a"/></g>`;
+        s+=(h?`<ellipse cx="${tx}" cy="${ty}" rx="26" ry="10" fill="#ff8a2a" opacity="${h===1?".3":".12"}"/>`:"")+mover(off[h],off[h+1],h?ship:`<g class="eggbob">${ship}</g>`,h>=2?2.6:1.9); } }
+    if(EG==="ducks"){ // a duck and her ducklings, west along the middle of the main road
+      const duck=(k,body)=>`<g class="eggbob" transform="scale(${k})"><ellipse cx="0" cy="0" rx="5" ry="1.8" fill="#000" opacity=".25"/><ellipse cx="0" cy="-4" rx="5" ry="3.6" fill="${body}"/><path d="M4 -5l4 -3l-1 4z" fill="${body}"/><circle cx="-4.4" cy="-8" r="2.7" fill="${body}"/><path d="M-6.8 -8.4l-3.4 .9l3.2 1.3z" fill="#f29a2e"/><circle cx="-5" cy="-8.6" r=".6" fill="#111"/></g>`;
+      for(let i=0;i<6;i++){ const g0=lerp(9.3,1.5,h/6)+(i?.3+i*.26:0), g1=lerp(9.3,1.5,(h+1)/6)+(i?.3+i*.26:0), gy=4.5+(i%2)*.1; if(g1>9.7) continue;
+        s+=mover(G2(Math.min(9.7,g0),gy),G2(g1,gy),duck(i?.8:1.45,i?"#ffe066":"#ffffff")); } }
   }
   return s;
 }
@@ -1046,12 +1096,12 @@ function renderReceipt(a){
   if(WHY.res&&JRAW.res!==WHY.res) showCall(WHY.req,WHY.res,WHY.status,WHY.recorded);   // the Code tab was on an older night: on to this one
   // results first, then the receipts grouped; every value below is read from aityx's answer, nothing is computed here
   const P=PHASES[G.phase], hs=V(a,"hours")||[], last=hs[hs.length-1]||{}, cap=V(a,"capacity_now")??(V(a,"city_next")||{}).capacity;
-  const ok=V(a,"passed"), st=V(a,"stars")||0, app=Math.round(V(a,"approval")), dusk=V(a,"dusk_battery");
+  const ok=V(a,"passed"), app=Math.round(V(a,"approval")), dusk=V(a,"dusk_battery");
   const tile=(lab,val,sub,cls="",wide)=>`<div class="tile ${cls}${wide?" wide":""}"><span>${lab}</span><b>${val}</b>${sub?`<small>${sub}</small>`:""}</div>`;
   const yes=v=>v===true||v===1;
   let h=`<div class="whyhead"><b>Night ${G.phase+1} · ${esc(P.name)}</b><span>${live()?"live · aityx":"recorded aityx game"}</span></div><div class="tiles">`;
-  h+=tile("Outcome",ok?`<span class="stars" style="font-size:15px">${"★".repeat(st)}${"☆".repeat(3-st)}</span> Passed`:"Lost",ok?"":(yes(V(a,"hospital_failed"))?"The hospital went dark.":"Approval fell below the bar."),ok?"good":"bad");
-  h+=tile("Approval at dawn",`${app}%`,`Needs ${PASS}% to pass, 90% for three stars`,app>=90?"good":app>=PASS?"warn":"bad");
+  h+=tile("Outcome",ok?"Passed":"Lost",ok?"":(yes(V(a,"hospital_failed"))?"The hospital went dark.":"Approval fell below the bar."),ok?"good":"bad");
+  h+=tile("Approval at dawn",`${app}%`,`Needs ${PASS}% to pass`,app>=90?"good":app>=PASS?"warn":"bad");
   h+=tile("Battery",`${Math.round(dusk)} → ${Math.round(last.battery)}`,`At dusk → left at 6 AM, of ${Math.round(cap)} capacity`,last.battery===0?"bad":"");
   h+=tile("Blocks lit at 6 AM",`${last.blocks_lit} of ${P.blocks}`,`${V(a,"dark_block_hours")} block-hours in the dark, ${P.rows} rows of ${P.rows}`,last.blocks_lit>=P.blocks?"good":last.blocks_lit>0?"warn":"bad");
   if(P.has_hospital) h+=tile("Hospital",yes(V(a,"hospital_failed"))?"Went dark":"On all night","",yes(V(a,"hospital_failed"))?"bad":"good");
@@ -1068,7 +1118,7 @@ function renderReceipt(a){
     hs.map((r,i)=>`<tr data-hour="${i}" title="Open ${HOURS[i]} in the response, on the Code tab"><td><button class="hbtn" type="button">${HOURS[i]}</button></td><td>${Math.round(r.battery)}</td><td class="${r.blocks_lit<P.blocks?"off":""}">${r.blocks_lit}/${P.blocks}</td><td class="${r.lights_on?"on":"off"}">${r.lights_on?"on":"off"}</td>${P.has_hospital?`<td class="${r.hospital_on?"on":"off"}">${r.hospital_on?"on":"dark"}</td>`:""}${P.has_factory?`<td>${r.factory_on?"on":"off"}</td>`:""}<td>${Math.round(r.approval)}%</td></tr>`).join("")+`</table></div></details>`;
   $("receipt").innerHTML=h;
 }
-const JHOT=new Set(["answers","passed","stars","approval","dusk_battery","capacity_now","hours","lines","city_next","hospital_failed","factory_hours","dark_block_hours","lit_by_row","dark_light_hours","decision_error","state","build","panels","capacity","turbines","rows","sun","wind","phase"]);
+const JHOT=new Set(["answers","passed","approval","dusk_battery","capacity_now","hours","lines","city_next","hospital_failed","factory_hours","dark_block_hours","lit_by_row","dark_light_hours","decision_error","state","build","panels","capacity","turbines","rows","sun","wind","phase"]);
 const JOPEN=new Set(["$","$.answers","$.state"]);
 // a value written on one line: not an object or array, or one with no more than 4 entries, none of them nested
 const jflat=v=>{ if(v===null||typeof v!=="object") return true; const e=Object.values(v); return e.length<=4&&e.every(x=>x===null||typeof x!=="object"); };
@@ -1095,13 +1145,12 @@ const JRAW={};
 // recorded: the day a replayed call was recorded on aityx (nothing is sent now)
 // The anchors over each box: the parts worth showing first. [label, path, what it is]
 const JANCHORS={
-  res:[["stars","$.answers.stars","Stars for the night"],["approval","$.answers.approval","Approval at dawn"],
+  res:[["passed","$.answers.passed","Did the city make it to morning?"],["approval","$.answers.approval","Approval at dawn"],
     ["hours","$.answers.hours.value","Each night hour: battery, blocks lit, what was on"],["lit_by_row","$.answers.lit_by_row.value","Blocks with power in each row, each hour"],
     ["lines","$.answers.lines.value","The night line by line, with the rule behind each: the Why tab"],["city_next","$.answers.city_next","What the city keeps for the next night"],
     ["off_first","$.answers.off_first","Your list, as aityx read it"],["receipt","$.receipt","How aityx worked each answer out"]],
   req:[["state","$.state","Tonight's inputs: the weather, the city, your build"],["inputs","$.decision.inputs","The inputs the rules declare"],
-    ["decisions","$.decision.decisions","The rules: every number and step of the night"],["off_first","$.decision.decisions.off_first","Your list, written into the rules"],
-    ["stars","$.decision.decisions.stars","The table that gives the stars"]]};
+    ["decisions","$.decision.decisions","The rules: every number and step of the night"],["off_first","$.decision.decisions.off_first","Your list, written into the rules"]]};
 // Opens a part of the request (box "req") or response ("res") by its path, every level above it too, and brings it into view.
 function jump(boxId,path){
   const box=$(boxId), el=[...box.querySelectorAll(".jr")].find(r=>r.dataset.p===path); if(!el) return false;
@@ -1157,36 +1206,36 @@ function ui(){
   $("keystrip").hidden=cs==="ok"&&$("recall").hidden&&!document.body.classList.contains("keychange");
   document.body.classList.toggle("locked",!L);
   $("liveplay").hidden=!L; $("replayplay").hidden=L;
-  const survived=G.stars.filter(x=>x!=null).length, recent=G.stars.map((x,i)=>[x,i]).filter(([x])=>x!=null).slice(-6);
-  $("phases").innerHTML=`<div class="ncount"><span>NIGHT</span><b>${G.phase+1}</b></div><div class="ninfo"><b>${esc(P.name)}</b><span>${L?`Survived ${survived} · Best ${Math.max(bestNights,survived)}`:`Survived ${survived} · recorded game`}</span></div><div class="nstars" aria-label="Stars per night">${recent.map(([x,i])=>`<span title="Night ${i+1}">${"★".repeat(x)}${"☆".repeat(3-x)}</span>`).join("")}</div>`;
+  const survived=G.won.filter(Boolean).length;
+  $("phases").innerHTML=`<div class="ncount"><span>NIGHT</span><b>${G.phase+1}</b></div><div class="ninfo"><b>${esc(P.name)}</b><span>${L?`Survived ${survived} · Best ${Math.max(bestNights,survived)}`:`Survived ${survived} · recorded game`}</span></div>`;
   $("ph-label").textContent=`Night ${G.phase+1}`; $("ph-title").textContent=P.name; $("ph-text").textContent=P.text;
   $("facts").innerHTML=([["Blocks",`${P.rows} × ${P.rows}`]]).concat([["Sunlight",`${P.sun}/10`],["Wind",P.wind.join(" ")],["Panels",G.city.panels],["Battery",G.city.capacity],["Turbines",G.city.turbines]]).map(([l,v])=>`<div class="fact">${l} <b>${esc(v)}</b></div>`).join("");
   { // the forecast in the Play pane: what the build is chosen on (tonight), what comes next (tomorrow), and the room left
     const N=ensurePhase(G.phase+1), chips=xs=>`<div class="facts">${xs.map(([l,v])=>`<div class="fact">${l} <b>${esc(v)}</b></div>`).join("")}</div>`;
     const night=(Q,i)=>chips([["Blocks",`${Q.rows} × ${Q.rows}`],["Sun",`${Q.sun}/10`],["Wind",Q.wind.join(" ")]].concat(Q.grew?[["New","a row and a column"]]:Q.has_hospital&&!PHASES[i-1]?.has_hospital?[["New","hospital"]]:Q.has_factory&&!PHASES[i-1]?.has_factory?[["New","factory"]]:[]).concat(Q.wind.every(w=>w===0)?[["Calm","no wind"]]:[]).concat(Q.swing?[["Gusty",`wind ±${Q.swing} an hour`]]:[]).concat(Q.party.map(([r,h])=>["Party",`row ${r} · ${HOURS[h]}`])));
-    $("forecast").innerHTML=`<div class="fc"><b>Tonight · ${esc(P.name)}</b>${night(P,G.phase)}${G.state==="plan"?chips([["Something odd",`${eggChance()}% chance`]]):""}</div><div class="fc"><b>Tomorrow · night ${G.phase+2}</b>${night(N,G.phase+1)}</div>`+
+    $("forecast").innerHTML=`<div class="fc"><b>Tonight · ${esc(P.name)}</b>${night(P,G.phase)}</div><div class="fc"><b>Tomorrow · night ${G.phase+2}</b>${night(N,G.phase+1)}</div>`+
       `<div class="fc"><b>Your city</b>${chips([["Panels",`${G.city.panels} of ${ROOM.panel}`],["Turbines",`${G.city.turbines} of ${ROOM.turbine}`],["Battery",G.city.capacity]])}</div>`; }
   const BICON={panel:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15l4-9h14l-4 9z" fill="#2f6fd1" stroke="#cfe6ff" stroke-width="1.2"/><path d="M10 6l-4 9M15 6l-4 9M5 10.5h14" stroke="#cfe6ff" stroke-width=".9"/><path d="M12 15v5M8 20h8" stroke="#8d96a1" stroke-width="1.6"/></svg>',
     battery:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="14" height="13" rx="2" fill="#4f8a5b"/><rect x="18" y="10" width="2.5" height="5" rx="1" fill="#c9ced6"/><rect x="6.5" y="9" width="9" height="7" rx="1" fill="#5fd38a"/></svg>',
     turbine:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.4 22l.4-12h.4l.4 12z" fill="#e8eef3"/><g fill="#e8eef3"><path d="M12 10L12.8 2h-1.6z"/><path d="M12 10l7 3.8-.8 1.4z"/><path d="M12 10l-7 3.8.8 1.4z"/></g><circle cx="12" cy="10" r="1.6" fill="#e8662f"/></svg>'};
   $("buildbar").hidden=!(L&&G.state==="plan");
-  $("buildbar").innerHTML=`<span class="bblab">Day ${G.phase+1}<br>build one</span>`+Object.entries(BUILDS).map(([k,b])=>`<button class="bbtn" type="button" data-build="${k}" aria-pressed="${G.build===k}" ${plan&&hasRoom(k,G.city)?"":"disabled"} title="${esc(hasRoom(k,G.city)?b.what:"No room left: the city has "+ROOM[k])}">${BICON[k]}<span><b>${b.name}</b><small>${hasRoom(k,G.city)?b.what:`No room left (${ROOM[k]})`}</small></span></button>`).join("")+`<button class="button primary bbgo" type="button" data-go ${plan?"":"disabled"}>${G.busy?"aityx is running…":"Start the night ▸"}</button>`;
+  $("buildbar").setAttribute("aria-label",`Day ${G.phase+1}: ${ASK}`);   // read once: the line over the builds is for the eye
+  $("buildbar").innerHTML=`<span class="bbq" aria-hidden="true"><span class="mono">Day ${G.phase+1}</span>${ASK}</span><span class="bbrow">`+Object.entries(BUILDS).map(([k,b])=>`<button class="bbtn" type="button" data-build="${k}" aria-pressed="${G.build===k}" ${plan&&hasRoom(k,G.city)?"":"disabled"} title="${esc(hasRoom(k,G.city)?b.what:"No room left: the city has "+ROOM[k])}">${BICON[k]}<span><b>${b.name}</b><small>${hasRoom(k,G.city)?b.what:`No room left (${ROOM[k]})`}</small></span></button>`).join("")+`</span>`;   // one Confirm and start the night: #go, under the city
   $("builds").innerHTML=Object.entries(BUILDS).map(([k,b])=>`<button class="build" type="button" data-build="${k}" aria-pressed="${G.build===k}" ${plan&&hasRoom(k,G.city)?"":"disabled"}><b>${b.name}</b><span>${hasRoom(k,G.city)?b.what:`No room left (${ROOM[k]})`}</span></button>`).join("");
   const items=G.rules.order.filter(i=>i!=="factory"||P.has_factory);
   $("order").innerHTML=items.map((it,i)=>`<div class="oi"><span class="n">${i+1}</span><span class="t">${label(it)}${/^row/.test(it)?` <span class="note">${P.rows} blocks${P.party.filter(([r])=>r===+it.slice(3)).map(([,h])=>` · party ${HOURS[h]}`).join("")}</span>`:""}</span><button class="button" type="button" data-up="${it}" aria-label="Move ${label(it)} up" ${!plan||i===0?"disabled":""}>↑</button><button class="button" type="button" data-down="${it}" aria-label="Move ${label(it)} down" ${!plan||i===items.length-1?"disabled":""}>↓</button></div>`).join("")+
     (P.has_hospital?`<div class="oi locked"><span class="n">🔒</span><span class="t">Hospital: served first, its power kept until morning</span></div>`:"");
-  $("go").hidden=G.state!=="plan"; $("go").disabled=G.busy; $("go").textContent=G.busy?"aityx is running…":"Start the night";
+  $("go").hidden=G.state!=="plan"; $("go").disabled=G.busy||!G.build; $("go").title=G.build?"":"Pick what the city builds today first"; $("go").textContent=G.busy?"aityx is running…":GO;
   $("next").hidden=G.state!=="night"||!G.timer;
   $("cont").hidden=!(L&&G.state==="won"); $("retry").hidden=true;   // Next day, in the pause after a night that was won; a lost night ends the run
   $("restart").classList.toggle("primary",G.state==="lost"); $("restart").classList.toggle("ghost",G.state!=="lost"); $("restart").textContent=G.state==="lost"?"Play again":"Start over";
-  $("retry").textContent=G.state==="won"?"↺ Replay this night for more stars":"↺ Try this night again";
+  $("retry").textContent=G.state==="won"?"↺ Replay this night":"↺ Try this night again";
   ["s1","s2"].forEach(id=>$(id).classList.toggle("active",plan)); $("s3").classList.toggle("active",G.state!=="plan"||plan);
   const runEnd=r=>{ const ns=r.nights.map(x=>x.res.answers), last=ns[ns.length-1]; return {ns,n:ns.length,last,lived:last&&!V(last,"passed")?ns.length-1:ns.length}; };
   $("runs").innerHTML=RUNORDER.filter(k=>REC[k]).map(k=>{ const {lived}=runEnd(REC[k]);
     return `<button class="runcard" type="button" data-run="${k}" aria-pressed="${RP.run===k}"><b>${esc(RUNTITLE[k]||REC[k].label)}</b><span class="rc-res"><strong>${lived}</strong>night${lived===1?"":"s"}</span></button>`; }).join("")||`<span class="note">No recorded games yet. Set your aityx key here to play live.</span>`;
   { const r=REC[RP.run]; if(!r){ $("rundetail").innerHTML=""; } else {
     const {ns,n,last}=runEnd(r), ev=[], nights=f=>ns.map((a,i)=>f(a,i)?i+1:0).filter(Boolean);
-    const s3=ns.findIndex(a=>V(a,"stars")!==3), streak=s3<0?n:s3; if(streak>=2) ev.push(`★★★ on nights 1 to ${streak}`);
     const fh=nights(a=>V(a,"factory_hours")>0); if(fh.length) ev.push(`The factory adds battery storage on night${fh.length>1?"s":""} ${fh.length>1?fh.slice(0,-1).join(", ")+" and "+fh[fh.length-1]:fh[0]}`);
     const ld=nights(a=>V(a,"dark_light_hours")>0); if(ld.length) ev.push(`Streetlights go dark on night ${ld[0]}`);
     if(last&&!V(last,"passed")) ev.push(V(last,"hospital_failed")?`Night ${n}: the hospital goes dark`:`Night ${n}: the hospital holds, but homes go dark (approval ${Math.round(V(last,"approval"))}%)`);
@@ -1201,7 +1250,6 @@ function gameOver(n,endOfRecording){
   $("win-kicker").textContent=endOfRecording?"END OF THE RECORDING":"THE CITY WENT DARK";
   $("win-title").textContent=endOfRecording?`Still standing after ${n} night${n===1?"":"s"}.`:`The city survived ${n} night${n===1?"":"s"}.`;
   $("win-score").textContent=n;
-  $("win-stars").textContent=G.stars.filter(x=>x!=null).map(x=>"★".repeat(x)+"☆".repeat(3-x)).join(" ");
   $("win-per").hidden=true; $("win-rec").hidden=!rec;
   $("win-text").textContent=!live()?(endOfRecording?"This recorded aityx game stops here. Set your aityx key and see how far your own city gets.":"That was a real game recorded on aityx. Set your aityx key and see if your city lasts longer."):`Every night ran on aityx with your rules. ${rec?"A new record.":`Your best: ${bestNights} night${bestNights===1?"":"s"}.`} Build differently and try again.`;
   $("win-again").textContent=!live()?"Set your aityx key to play":"Play again";
@@ -1210,8 +1258,8 @@ function gameOver(n,endOfRecording){
   $("win").querySelector(".lamp").textContent=endOfRecording||rec?"💡":"🌙";
   d.showModal();
 }
-$("win-again").onclick=()=>{ $("win").close(); if(!live()){ openKey(); return; } clearInterval(G.timer); newGame(); drawPlan(); setBanner("",""); $("result").textContent=""; note("New city. How many nights can it last?"); ui(); showTab("play"); };
-$("win-share").onclick=async()=>{ const n=G.stars.filter(x=>x!=null).length, t=`My city kept its lights on for ${n} night${n===1?"":"s"} on OUTPOST, an aityx demo.`;
+$("win-again").onclick=()=>{ $("win").close(); if(!live()){ openKey(); return; } clearInterval(G.timer); newGame(); drawPlan(); setBanner("",""); $("result").textContent=""; note(`New city. How many nights can it thrive? ${ASK}`); ui(); showTab("play"); };
+$("win-share").onclick=async()=>{ const n=G.won.filter(Boolean).length, t=`My city kept its lights on for ${n} night${n===1?"":"s"} on OUTPOST, an aityx demo.`;
   try{ await navigator.clipboard.writeText(t); $("win-share").textContent="Copied ✓"; }catch(_){ $("win-share").textContent=t; } };
 $("win-close").onclick=()=>{ $("win").close(); showTab("why"); };
 
@@ -1228,20 +1276,20 @@ addEventListener("storage",e=>{ if(e.key===null||e.key==="aityx.key"||e.key==="a
 // back to this tab: check again, at most once every 30 s (each check spends a request of the user's quota)
 addEventListener("focus",()=>{ if(Date.now()-lastCheck>30000) checkKey("quiet"); });
 $("recall").onclick=recordAll;
-$("go").onclick=()=>{ if(Date.now()-(nextDay.at||0)<700) return;   // a click aimed at Next day, landing just after the day changed on its own
+$("go").onclick=()=>{ if(Date.now()-(nextDay.at||0)<700||!G.build) return;   // a click aimed at Next day, landing just after the day changed on its own
   G.start={...G.city}; startNight(); };
 $("next").onclick=()=>{ clearInterval(G.timer); tick(); if(G.state==="night") G.timer=setInterval(tick,2000); };
-function nextDay(){ if(G.state!=="won") return; nextDay.at=Date.now(); clearTimeout(nextDay.t); G.phase++; ensurePhase(G.phase); G.rules.order=withRows(G.rules.order,PHASES[G.phase].rows); G.state="plan"; G.a=null; G.build=firstBuild(G.city); setBanner("",""); drawPlan(); note(`Day ${G.phase+1}. Build one thing and check your night rules, then press Start the night.`); ui(); }
+function nextDay(){ if(G.state!=="won") return; nextDay.at=Date.now(); clearTimeout(nextDay.t); G.phase++; ensurePhase(G.phase); G.rules.order=withRows(G.rules.order,PHASES[G.phase].rows); G.state="plan"; G.a=null; G.build=null; setBanner("",""); drawPlan(); note(`Day ${G.phase+1}. ${ASK} Pick it, check your night rules, then confirm and start the night.`); ui(); }   // nothing picked: the day asks
 $("cont").onclick=nextDay;
 $("retry").onclick=()=>{ G.city={...G.start}; G.state="plan"; G.a=null; $("result").textContent=""; setBanner("",""); drawPlan(); note("Same night again. Change your build or your rules."); ui(); };
-$("restart").onclick=()=>{ clearInterval(G.timer); newGame(); drawPlan(); setBanner("",""); $("result").textContent=""; note("New city. How many nights can it last?"); ui(); };
+$("restart").onclick=()=>{ clearInterval(G.timer); newGame(); drawPlan(); setBanner("",""); $("result").textContent=""; note(`New city. How many nights can it thrive? ${ASK}`); ui(); };
 $("play").onclick=()=>{ if(RP.timer){ stopReplay(); return; } const run=REC[RP.run]; if(!run) return; if(RP.phase>=run.nights.length||(RP.phase===run.nights.length-1&&RP.hour>=0&&G.state!=="night")) resetReplay(RP.run);
   const top=RP.phase===0&&RP.hour<0; if(rTick()){ RP.timer=setInterval(()=>{ if(!rTick()) stopReplay(); },2800); if(top) note(`Recorded aityx game "${run.label}" · recorded ${run.when}.`,"ok"); } ui(); };   // slower than live (2 s) so a visitor can follow the night
 $("rnext").onclick=()=>{ stopReplay(); const run=REC[RP.run]; if(run&&RP.phase>=run.nights.length-1&&RP.hour>=0&&G.state!=="night") return;   // the game is over: Play starts it again
   RP.hold=0; RP.picked=true; rTick(); };
 document.addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b||b.disabled) return;
-  if(b.dataset.go!==undefined&&b.closest("#buildbar")){ $("go").click(); return; }
-  if(b.dataset.build){ G.build=b.dataset.build; ui(); if(G.state==="plan"&&live()) drawPlan(); }
+  if(b.dataset.build){ const box=b.closest("#buildbar,#builds"); G.build=b.dataset.build; if(G.state==="plan"&&live()) note(`Today the city builds a ${BUILDS[G.build].name.toLowerCase()}. Check your night rules, then confirm and start the night.`); ui(); if(G.state==="plan"&&live()) drawPlan();
+    if(box&&document.activeElement===document.body) box.querySelector(`[data-build="${G.build}"]`)?.focus({preventScroll:true}); }   // the bar was redrawn: focus back on the pick
   if(b.dataset.up||b.dataset.down){ const o=G.rules.order, it=b.dataset.up||b.dataset.down, P=PHASES[G.phase];
     const vis=o.filter(i=>i!=="factory"||P.has_factory), i=vis.indexOf(it), j=b.dataset.up?i-1:i+1; if(j<0||j>=vis.length) return;
     [vis[i],vis[j]]=[vis[j],vis[i]]; G.rules.order=o.map(x=>x==="factory"&&!P.has_factory?x:vis.shift()); ui(); }   // a factory not built yet keeps its place

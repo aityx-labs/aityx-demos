@@ -1,11 +1,11 @@
 # Outpost
 
 Keep a growing city's lights on. You run the power of a city that starts
-as 2 × 2 blocks and gains a row and a column every five nights: by day you
-build one thing (a solar panel, a battery or
-a wind turbine), before night you order the list of what goes dark first
-when power runs short, and [aityx](https://aityx.ai) runs the night, hour by
-hour, as a decision model. Keep the hospital on and approval at 55% or more
+as 2 × 2 blocks and gains a row and a column every five nights. Each day
+the game asks "What is the city building today?" (a solar panel, a battery
+or a wind turbine); before night you order the list of what goes dark first
+when power runs short; and when you press **Confirm and start the night**,
+[aityx](https://aityx.ai) runs the night, hour by hour, as a decision model. Keep the hospital on and approval at 55% or more
 and the city makes it to morning. Each row of blocks is its own line in
 the list, so a bigger city means more to choose. And every night is a little
 wilder: from night 3 there are party hours (one row, one hour, each of its
@@ -27,15 +27,22 @@ the list and the best such list every night, only turbines or only
 batteries last 5 nights and only panels 10, a fixed rhythm of builds 10,
 while building to the forecast lasts 13.
 
-Now and then something silly happens in town at night (a giant lizard, a
-llama, a trillion dollars). It is only drawn, never sent to aityx, and
-changes no number. The chance grows 10 points a night and starts again from
-zero after one shows.
+Now and then something silly happens in town at night: a giant lizard, a
+llama, a trillion dollars, a shooting star that tells the player they are
+lucky today, a sword held up out of the pond, the water tower leaving as a
+spaceship, a home that blinks its windows and yawns, a party behind the
+hospital windows, a family of ducks on the main road. The game never
+announces them: they just happen, each on a night that has what it plays
+with (a clear sky, the water tower, the hospital), and each once before any
+comes again. Each is only drawn, never sent to aityx, and changes no number. The chance grows 10
+points a night and starts again from zero after one shows. There is no star
+rating: a night is passed or lost, and the score is the nights the city
+keeps its lights on.
 
 Each night is one call to aityx's `/v1/systemone`. The page sends the model
 (the loads, the penalties, your rules, the six hours of the night) and the
 city's state, and draws only what aityx answers: the battery, the blocks lit in each row,
-the hospital, the factory and approval at each hour, the stars, and a receipt
+the hospital, the factory and approval at each hour, and a receipt
 with the rule behind each line (the **Why** tab). The page computes nothing.
 The **Code** tab shows the call itself, request and response: the tags over
 each box open its main parts, and a click on an hour of the Why tab's

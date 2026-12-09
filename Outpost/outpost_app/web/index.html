@@ -103,7 +103,6 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .status .note:empty{display:none}
 .result{font:600 15px/1.4 var(--display)}
 .result:empty{display:none}
-.stars{color:var(--sun);font-size:17px;letter-spacing:2px}
 .whylink{align-self:flex-start;background:none;border:0;padding:0;color:var(--acc2);font:600 13px var(--display);cursor:pointer}
 .whylink:hover{text-decoration:underline}
 .result:empty~.whylink{display:none}
@@ -113,12 +112,10 @@ button:disabled{opacity:.45;cursor:not-allowed}
 
 /* how to play: overlay on the city */
 .howto{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(5,8,13,.72);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
-.howcard{width:min(1040px,100%);max-height:100%;overflow:auto;background:var(--card);border:1px solid var(--acc);border-radius:20px;padding:22px 22px 0;display:flex;flex-direction:column;gap:14px;box-shadow:0 24px 70px rgba(0,0,0,.5)}
+.howcard{width:min(760px,100%);max-height:100%;overflow:auto;background:var(--card);border:1px solid var(--acc);border-radius:20px;padding:22px 22px 0;display:flex;flex-direction:column;gap:14px;box-shadow:0 24px 70px rgba(0,0,0,.5)}
 .howcard>.row{position:sticky;bottom:0;margin:0 -22px;padding:12px 22px 22px;background:var(--card)}   /* Let's play stays in view when the card scrolls */
 .how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .how div{background:var(--card2);border-radius:12px;padding:12px;font-size:14px}
-.legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px;font-size:13px;line-height:1.35}.legend div{display:flex;gap:8px;align-items:baseline}.legend b{font:700 12px var(--mono);color:var(--fg);white-space:nowrap;min-width:92px}.legend i{display:inline-block;width:18px;height:4px;border-radius:2px;vertical-align:middle;margin-right:2px}.legend .wide{grid-column:1/-1}.legend em{font-style:normal;color:var(--sun);white-space:nowrap}
-@media (max-width:700px){.legend{grid-template-columns:minmax(0,1fr)}}
 .how b{display:block;font:700 13px var(--mono);color:var(--acc);letter-spacing:.06em}
 
 /* ---------- dock ---------- */
@@ -184,7 +181,6 @@ pre{margin:0;max-height:340px;overflow:auto;background:#0b1018;border:1px solid 
 .win::backdrop{background:rgba(5,8,13,.78);backdrop-filter:blur(3px)}
 .win h2{font:700 30px/1.1 var(--display);margin:6px 0 4px}
 .win .big{font:700 56px/1 var(--display);color:var(--sun);margin:10px 0 2px}
-.win .stars{font-size:clamp(15px,4.6vw,24px);letter-spacing:1px;overflow-wrap:anywhere}
 .win h2{font-size:clamp(23px,6.5vw,30px)}
 @media (max-width:420px){.win .per{gap:4px}.win .per div{font-size:9.5px}.win .per b{font-size:11px}}
 .win .rec{display:inline-block;font:600 11px var(--mono);letter-spacing:.1em;color:#120c08;background:var(--sun);border-radius:99px;padding:4px 10px;margin-top:8px}
@@ -254,10 +250,12 @@ body:not(.locked) .keystrip .connect{flex:0 0 auto}
 .ncount{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:64px;border:1px solid var(--acc);background:rgba(227,103,66,.1);border-radius:10px;padding:2px 10px;line-height:1}
 .ncount span{font:500 9.5px var(--mono);letter-spacing:.12em;color:var(--acc2)}.ncount b{font:700 26px/1.05 var(--display);font-variant-numeric:tabular-nums}
 .ninfo{display:flex;flex-direction:column;min-width:0}.ninfo b{font:600 14px/1.25 var(--display);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ninfo span{font:500 10px var(--mono);letter-spacing:.06em;color:var(--muted);text-transform:uppercase;white-space:nowrap}
-.nstars{display:flex;gap:7px;flex-wrap:wrap;min-width:0;overflow:hidden;max-height:30px;align-content:center}.nstars span{color:var(--sun);font-size:10.5px;letter-spacing:0;line-height:1.3;white-space:nowrap}
+
 /* build bar on the map */
-.buildbar{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);z-index:3;display:flex;align-items:center;gap:6px;padding:6px;border-radius:14px;background:rgba(10,14,20,.82);border:1px solid var(--line);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);box-shadow:0 10px 30px rgba(0,0,0,.35);width:max-content;max-width:calc(100% - 32px)}
-.bblab{font:600 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);padding:0 6px;writing-mode:horizontal-tb}
+.buildbar{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);z-index:3;display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:6px;border-radius:14px;background:rgba(10,14,20,.82);border:1px solid var(--line);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);box-shadow:0 10px 30px rgba(0,0,0,.35);width:max-content;max-width:calc(100% - 32px)}
+.bbq{display:flex;align-items:baseline;justify-content:center;gap:8px;padding:3px 6px 0;font:600 14px var(--display);color:var(--fg);text-align:center}   /* the day's question, over the builds */
+.bbq .mono{font:600 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--acc)}
+.bbrow{display:flex;align-items:center;gap:6px}
 .bbtn{display:flex;align-items:center;gap:7px;background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:6px 10px 6px 7px;color:var(--fg);font-family:var(--display);cursor:pointer;text-align:left;min-width:0}
 .bbtn svg{width:26px;height:26px;flex:none}.bbtn b{display:block;font-size:13px;line-height:1.15}.bbtn small{display:block;font-size:10.5px;color:var(--muted);line-height:1.2}
 .bbtn:hover{border-color:var(--muted)}.bbtn[aria-pressed="true"]{border-color:var(--acc);background:rgba(227,103,66,.16)}
@@ -272,11 +270,9 @@ body:not(.locked) .keystrip .connect{flex:0 0 auto}
 @keyframes tap{from{transform:scale(.3);opacity:1}to{transform:scale(1.4);opacity:0}}
 @media (max-width:700px){.dprules{font-size:11px;gap:4px;padding:4px}.dprules .lab{display:none}}
 @media (max-width:1460px){.bbtn small{display:none}}   /* one line of labels: the bar clears the Grid key button */
-@media (max-width:1240px){.bblab{display:none}}
-@media (min-width:761px) and (max-width:1140px){.buildbar:not([hidden])~.mapkey{bottom:86px}.buildbar:not([hidden])~.mapkeypop{bottom:120px}}   /* a narrow map: the Grid key sits over the bar, not on it */
-.bbgo{margin-left:4px;white-space:nowrap;align-self:stretch}@media (max-width:700px){.bbgo{padding:4px 9px;font-size:12px}}
+@media (min-width:761px) and (max-width:1140px){.buildbar:not([hidden])~.mapkey{bottom:112px}.buildbar:not([hidden])~.mapkeypop{bottom:146px}}   /* a narrow map: the Grid key sits over the bar, not on it */
 /* v26: the night status lives on the map, in the city card */
-.brief{width:300px}.brief .phases{flex:none;max-width:none;flex-wrap:wrap;gap:6px 10px}.brief .nstars{flex-basis:100%;max-height:none}.brief .nstars:empty{display:none}
+.brief{width:300px}.brief .phases{flex:none;max-width:none;flex-wrap:wrap;gap:6px 10px}
 .brief .meters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.brief .meter{min-width:0;padding:4px 8px 5px}.brief .meter b{font-size:15px}
 #ph-label,#ph-title{display:none}
 /* v32: the map stays the center. The card on the map shows only the night and the meters; building happens in the bar on the map */
@@ -410,8 +406,8 @@ button.janchor:hover,button.janchor:focus-visible{background:rgba(242,193,78,.18
   .ph{font-size:11px;padding:2px 3px;line-height:1.25}
   .keystrip{padding:8px 12px;gap:6px 10px}.keystrip h3{font-size:13.5px;flex-basis:100%}.keystrip .connect{flex-basis:100%;max-width:none}.keystrip .connstat{flex-basis:100%}.keystrip[data-conn="none"] .connstat,body[data-conn="none"] .keystrip .connstat{display:none}
   .zoombar{right:auto;left:18px;top:12px;bottom:auto;flex-direction:row}.zoombar button{width:28px;height:28px;font-size:15px}
-  .ncount{min-width:52px;padding:2px 6px}.ncount b{font-size:20px}.ninfo b{font-size:13px}.nstars{display:none}
-  .buildbar{bottom:8px;gap:4px;padding:4px}.bblab,.bbtn small{display:none}.bbtn{padding:4px 7px 4px 5px;gap:5px;min-width:min-content}.bbtn svg{width:20px;height:20px}.bbtn b{font-size:12px}
+  .ncount{min-width:52px;padding:2px 6px}.ncount b{font-size:20px}.ninfo b{font-size:13px}
+  .buildbar{bottom:8px;gap:4px;padding:4px}.bbq{font-size:12px;gap:6px;padding:1px 4px 0}.bbrow{gap:4px}.bbtn small{display:none}.bbtn{padding:4px 7px 4px 5px;gap:5px;min-width:min-content}.bbtn svg{width:20px;height:20px}.bbtn b{font-size:12px}
   @media (max-width:430px){.bbtn svg{display:none}}
   .keycta{display:none}
   .ph small{display:none}
@@ -430,7 +426,7 @@ button.janchor:hover,button.janchor:focus-visible{background:rgba(242,193,78,.18
   .status{flex-basis:100%;flex-direction:row;flex-wrap:wrap;align-items:baseline;column-gap:10px;row-gap:1px}
   .status .note{flex-basis:100%;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .whylink{align-self:auto;font-size:12.5px}
-  .result{font-size:14px}.stars{font-size:15px}
+  .result{font-size:14px}
   .controls{width:100%;justify-content:stretch}
   .ctl{width:100%;justify-content:flex-end}
   .controls .button{padding:8px 12px;font-size:13.5px}
@@ -456,7 +452,7 @@ button.janchor:hover,button.janchor:focus-visible{background:rgba(242,193,78,.18
   .brief .note{display:none}
   .tab{flex-direction:row;justify-content:center;gap:6px;padding:8px 2px}
 }
-@media (max-width:700px){.brief .phases{order:0;flex:1 1 100%;flex-wrap:nowrap;max-width:100%}.brief .meters{order:1;flex:1 1 100%;min-width:0;max-width:100%}.brief .head{order:2}.brief .facts{order:3;min-width:0;max-width:100%;flex-wrap:wrap}.brief .nstars{display:none}}
+@media (max-width:700px){.brief .phases{order:0;flex:1 1 100%;flex-wrap:nowrap;max-width:100%}.brief .meters{order:1;flex:1 1 100%;min-width:0;max-width:100%}.brief .head{order:2}.brief .facts{order:3;min-width:0;max-width:100%;flex-wrap:wrap}}
 
 /* The aityx status light, as in every aityx demo (packages/aityx_web): 8 px, top right; grey while it checks,
    green when aityx accepts the key, red otherwise. A tap opens the key form, here. */
@@ -520,7 +516,7 @@ body:not(.locked) #setkey{font-size:13px;padding:6px 11px;border-radius:9px;back
       <div class="levelup" id="levelup" hidden aria-live="polite"></div>
       <div class="egg" id="egg" hidden aria-live="polite"></div>
       <div class="demopick" id="demopick" hidden aria-hidden="true"><div class="dprules" id="dprules"></div><div class="buildbar" id="dpbuild"></div><div class="dpghost" id="ghost" hidden aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M3 2l7 19 2.6-7.6L20 11z" fill="#fff" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/></svg></div></div>
-      <div class="buildbar" id="buildbar" role="toolbar" aria-label="Build one thing today" hidden></div>
+      <div class="buildbar" id="buildbar" role="toolbar" aria-label="What is the city building today?" hidden></div>
       <div class="zoombar" role="group" aria-label="Zoom the city"><button type="button" id="zin" aria-label="Zoom in">+</button><button type="button" id="zout" aria-label="Zoom out">−</button><button type="button" id="zfit" aria-label="Fit the whole city" style="font-size:13px">⤢</button></div>
       <button class="mapkey" id="mapkey" type="button" aria-expanded="false" aria-controls="mapkeypop" title="What the lines mean">Grid key</button>
       <div class="mapkeypop" id="mapkeypop" hidden><b>Power grid</b><span><i style="background:#6fe0ff"></i>supplying</span><span><i style="background:#7dff9a"></i>charging the battery</span><span><i style="background:#f2c14e"></i>not enough for all</span><span><i class="dash"></i>no power</span><span><i class="ug"></i>buried cable</span><em>An illustration: aityx counts energy for the whole city each hour, not per wire.</em></div>
@@ -537,7 +533,7 @@ body:not(.locked) #setkey{font-size:13px;padding:6px 11px;border-radius:9px;back
           <button class="button" id="retry" type="button" hidden>↺ Try this phase again</button>
           <button class="button" id="next" type="button" hidden>Next hour ⏭</button>
           <button class="button primary" id="cont" type="button" hidden>Next day →</button>
-          <button class="button primary" id="go" type="button">Start the night</button>
+          <button class="button primary" id="go" type="button" disabled>Confirm and start the night</button>
         </div>
         <div class="ctl only-replay">
           <button class="button keycta" type="button" data-keycta>🔑 Set your aityx key to play</button>
@@ -549,30 +545,15 @@ body:not(.locked) #setkey{font-size:13px;padding:6px 11px;border-radius:9px;back
 
     <div class="howto" id="howto" role="dialog" aria-labelledby="howto-title" hidden>
       <div class="howcard">
-        <div class="mono orange">MISSION 02 / HOW LONG CAN IT LAST?</div>
+        <div class="mono orange">MISSION 02 / HOW LONG CAN IT THRIVE?</div>
         <h1 id="howto-title">Keep the city's lights on.</h1>
-        <p class="lede">You run the power of a growing city. Every five nights it grows a row and a column of blocks, and the nights get harder. How many can it survive?</p>
+        <p class="lede">Run the power of a growing city, one night at a time. How many nights can it thrive?</p>
         <section class="how" aria-label="How to play">
-          <div><b>1 · BY DAY</b>Build one thing: a solar panel, a battery or a wind turbine. It stays for the next nights.</div>
-          <div><b>2 · BEFORE NIGHT</b>Order your list: what goes dark first when power runs short.</div>
-          <div><b>3 · THE NIGHT</b>aityx runs the night hour by hour with your rules. Keep people happy and the hospital on.</div>
+          <div><b>1 · BY DAY</b>What is the city building today? A solar panel, a battery or a wind turbine.</div>
+          <div><b>2 · BEFORE NIGHT</b>Set your night rules: what keeps its lights on longest.</div>
+          <div><b>3 · THE NIGHT</b>Confirm and start it: aityx runs it hour by hour. Keep the hospital on and people happy.</div>
         </section>
-        <div class="mono orange">WHAT YOU SEE</div>
-        <section class="legend" aria-label="What each thing means">
-          <div><b>Night</b><span>Six hours, dusk to dawn. The city starts as 2 × 2 blocks and gains a row and a column every five nights.</span></div>
-          <div><b>Battery</b><span>Fills from the sun by day, powers the city at night.</span></div>
-          <div class="wide"><b>Approval</b><span>How happy people are. Every night starts at 100%. Each block in the dark takes 3 points an hour, dark streetlights 2 an hour. Nothing wins them back before dawn.</span></div>
-          <div class="wide"><b>Stars</b><span>You win them at dawn, from the approval you kept: <em>★★★</em> at 90% or more, <em>★★</em> at 70%, <em>★</em> at 55%. Below 55%, or with the hospital dark, you win none and the city falls.</span></div>
-          <div><b>Hospital</b><span>Served first, its power kept until morning. If it goes dark, the night is lost.</span></div>
-          <div><b>Blocks</b><span>3 an hour each, 4 in their row's party hour. Each row of blocks is its own line in your list, and lights up as far as the power goes.</span></div>
-          <div><b>Streetlights</b><span>Cheap to run: 3 an hour. Each dark hour costs 2 approval.</span></div>
-          <div><b>Factory</b><span>Hungry: 6 an hour. Each hour it runs adds 4 battery storage.</span></div>
-          <div class="wide"><b>Chaos</b><span>Every night is a little wilder. From night 3, party hours: a row whose blocks use 1 more for an hour, one more party every two nights. From night 5 the wind swings around its usual pattern, more every four nights. The forecast shows both.</span></div>
-          <div class="wide"><b>Grid lines</b><span>A line's colour is its power:<i style="background:#6fe0ff"></i>supplying <i style="background:#7dff9a"></i>charging <i style="background:#f2c14e"></i>not enough <i style="background:#ef6b6b"></i>dark</span></div>
-          <div class="wide"><b>Why</b><span>The receipt of the night: every number and the rule behind it.</span></div>
-          <div class="wide"><b>Something odd</b><span>Now and then something silly happens in town at night. Just for fun: it changes no number. The chance grows every night and starts again after one shows.</span></div>
-        </section>
-        <div class="row"><button class="button primary" id="howto-go" type="button">Let's play</button><span class="note">Each night is one aityx call. Without a key you watch real games we recorded.</span></div>
+        <div class="row"><button class="button primary" id="howto-go" type="button">Let's play</button><span class="note">Each night is one aityx call. Play live with your aityx key, or watch a game we recorded. Every rule is on the City rules tab.</span></div>
       </div>
     </div>
   </section>
@@ -586,18 +567,18 @@ body:not(.locked) #setkey{font-size:13px;padding:6px 11px;border-radius:9px;back
     </div>
 
     <div class="pane" id="pane-play" role="tabpanel" aria-labelledby="tab-play">
-      <div class="pane-head"><h2>Play</h2><p>Build by day, set the night rules, then start the night from the bar under the city.</p></div>
+      <div class="pane-head"><h2>Play</h2><p>Pick what the city builds today, set the night rules, then press Confirm and start the night under the city.</p></div>
       <div class="playstack">
 
         <div id="liveplay">
-          <div class="step active" id="s1"><div class="mono">Step 1 · by day</div><h3>Build one thing</h3><div class="builds" id="builds"></div></div>
+          <div class="step active" id="s1"><div class="mono">Step 1 · by day</div><h3>What is the city building today?</h3><div class="builds" id="builds"></div></div>
           <div class="step active" id="s0"><div class="mono">Forecast</div><div id="forecast"></div></div>
           <div class="step active" id="s2"><div class="mono">Before night</div><h3>Your night rules</h3>
             <div class="note">When power runs short, turn off first:</div>
             <div class="order" id="order"></div>
             <div class="note">Power goes from the bottom of the list up. Nothing takes power that the ones below it will need before morning.</div>
           </div>
-          <div class="hint"><span class="mono orange">The night</span><br>Press <b>Start the night</b> under the city. aityx runs it hour by hour.</div>
+          <div class="hint"><span class="mono orange">The night</span><br>Once you've picked a build, press <b>Confirm and start the night</b> under the city. aityx runs it hour by hour.</div>
         </div>
 
         <div id="replayplay" hidden>
@@ -629,10 +610,9 @@ body:not(.locked) #setkey{font-size:13px;padding:6px 11px;border-radius:9px;back
           <dt>Factory</dt><dd>+4 battery capacity for each hour it runs.</dd>
           <dt>Approval</dt><dd>Starts at 100. −3 per block per hour in the dark, −2 per hour of dark streetlights.</dd>
           <dt>Pass</dt><dd>The hospital never goes dark and approval at dawn is 55% or more.</dd>
-          <dt>Stars</dt><dd>★★★ 90%+ · ★★ 70%+ · ★ 55%+</dd>
           <dt>Growth</dt><dd>2 × 2 blocks on nights 1–5, then a row and a column more every five nights (3 × 3 from night 6, 4 × 4 from night 11, …). Each row of blocks is a line in your list; a new row goes just before the other rows. The hospital comes on night 2, the factory on night 3. After night 10 the weather of nights 6–10 comes round again, wilder each time.</dd>
         </dl>
-        <p class="note">aityx computes every number: same inputs, same night. The page only draws it, plus the odd night-time gag, which aityx never sees. The grid lines on the map are an illustration; the model counts energy for the whole city per hour, not per wire.</p>
+        <p class="note">aityx computes every number: same inputs, same night. The page only draws it. The grid lines on the map are an illustration; the model counts energy for the whole city per hour, not per wire.</p>
         <p class="ver" id="appver" data-version="__OUTPOST_VERSION__" hidden></p>
       </div>
     </div>
@@ -658,7 +638,6 @@ body:not(.locked) #setkey{font-size:13px;padding:6px 11px;border-radius:9px;back
   <div class="mono orange" id="win-kicker">THE CITY WENT DARK</div>
   <h2 id="win-title">The city made it to morning.</h2>
   <div class="big" id="win-score">0</div>
-  <div class="stars" id="win-stars"></div>
   <div id="win-rec" class="rec" hidden>NEW RECORD</div>
   <div class="per" id="win-per"></div>
   <p class="note" id="win-text" style="margin:0 0 14px"></p>

@@ -36,6 +36,7 @@ datyx-api/target/
 **/.aws
 **/.gcloud
 **/*.tfvars
+**/.local
 **/.devbox
 **/.envrc.local
 **/build

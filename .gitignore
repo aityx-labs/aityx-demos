@@ -45,3 +45,7 @@ client_secret*.json
 .aws/
 .gcloud/
 *.tfvars
+
+# Local notes and drafts (video scripts, scratch): never committed, never
+# in an image.
+.local/

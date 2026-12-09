@@ -32,6 +32,7 @@
 **/.aws
 **/.gcloud
 **/*.tfvars
+**/.local
 **/.devbox
 **/.envrc.local
 **/build

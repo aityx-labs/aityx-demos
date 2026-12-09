@@ -38,6 +38,7 @@ healthhub_app/web_dev_config.yaml
 **/.aws
 **/.gcloud
 **/*.tfvars
+**/.local
 **/.devbox
 **/.envrc.local
 **/build

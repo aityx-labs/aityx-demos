@@ -41,6 +41,7 @@ datyx_dashboard/web_dev_config.yaml
 **/.aws
 **/.gcloud
 **/*.tfvars
+**/.local
 **/.devbox
 **/.envrc.local
 **/build

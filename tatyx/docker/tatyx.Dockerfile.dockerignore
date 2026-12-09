@@ -36,6 +36,7 @@ tatyx_server/test/
 **/.aws
 **/.gcloud
 **/*.tfvars
+**/.local
 **/node_modules
 tatyx_app/dist
 tatyx_app/dist-runner

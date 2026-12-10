@@ -4,7 +4,7 @@ The index of the multyx group, the multiplayer games on aityx: one
 page, in the aityx palette, with a card per demo (what it is, its
 technology, **Open** for it on its port here or, in a codespace, its
 forwarded URL, **Source** on GitHub, and **Codespace** for the multyx
-group's dev container): the tatyx game and Poker Tour. The six aityx
+group's dev container): the tatyx game and Poker Tour. The nine aityx
 demos have their own index, [../Index/](../Index/), and the datyx group
 [../datyx-index/](../datyx-index/); this one is in Node, as tatyx is.
 

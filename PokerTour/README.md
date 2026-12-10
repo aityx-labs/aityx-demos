@@ -97,7 +97,7 @@ server if they're stale ([scripts/build.sh](scripts/build.sh)) and
 starts the server
 ([scripts/serve.sh](scripts/serve.sh)) at
 **http://localhost:9810/pokertour/**, with its API at `/api/` (`/api/health`,
-`/api/config`, `/api/leaderboard`). Stop it with `./stop-datyx.sh`. Or
+`/api/config`, `/api/leaderboard`). Stop it with `./stop-multyx.sh`. Or
 `devbox services up` in this folder.
 
 The server keeps the tour in Floci as the functions keep it in AWS: the

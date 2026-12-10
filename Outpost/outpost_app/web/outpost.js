@@ -35,9 +35,9 @@ function ensurePhase(n){ while(PHASES.length<=n){ const i=PHASES.length, nt=i+1;
 // 1 where a row has a party in an hour: row 1's six hours, then row 2's, ... (what aityx reads as "parties")
 const partyFlags=P=>Array.from({length:P.rows*6},(_,k)=>P.party.some(([r,h])=>r===Math.floor(k/6)+1&&h===k%6)?1:0);
 ensurePhase(9);
-const START={panels:5,capacity:100,turbines:0};
+const START={panels:5,capacity:90,turbines:0};
 const BUILDS={panel:{name:"Solar panel",what:"Stores 5 × sunlight by day"},battery:{name:"Battery",what:"+30 storage for the night"},turbine:{name:"Wind turbine",what:"Adds the wind, every hour"}};
-const PASS=55;   // approval needed at dawn to pass the night
+const PASS=70;   // approval needed at dawn to pass the night
 const FACTORY_STORAGE=4;   // battery storage gained for each hour the factory runs
 const ROOM={panel:15,turbine:7};   // the most the city has room for (batteries: no limit)
 const hasRoom=(k,city)=>!ROOM[k]||city[k+"s"]<ROOM[k];
@@ -70,9 +70,9 @@ function decision(rules,P){
     "room_panels":n("Most solar panels the city has room for",ROOM.panel),"room_turbines":n("Most wind turbines the city has room for",ROOM.turbine),
     "block_load":n("Energy one block uses per night hour",3),"party_extra":n("Energy one block uses on top in its row's party hour",1),"lights_load":n("Energy the streetlights use per hour",3),
     "hospital_load":n("Energy the hospital uses per hour",4),"factory_load":n("Energy the factory uses per hour",6),
-    "block_dark_penalty":n("Approval lost per block per hour in the dark",3),"lights_dark_penalty":n("Approval lost per hour of dark streetlights",2),
+    "lights_dark_penalty":n("Approval lost per hour of dark streetlights",3),
     "factory_storage":n("Battery storage the city gains for each hour the factory runs",FACTORY_STORAGE),"pass_approval":n("Approval needed to pass the night",PASS),
-    "blocks":n("Blocks in the city: rows x rows","rows * rows"),
+    "blocks":n("Blocks in the city: rows x rows","rows * rows"),"block_hours":n("Block-hours in the night: every block, each of the 6 hours","blocks * 6"),
     "panels_now":{type:"number",desc:"Panels after today's build, up to the room there is",expr:"min(room_panels, panels + (if build = \"panel\" then 1 else 0))"},
     "turbines_now":{type:"number",desc:"Turbines after today's build, up to the room there is",expr:"min(room_turbines, turbines + (if build = \"turbine\" then 1 else 0))"},
     "capacity_now":{type:"number",desc:"Battery capacity after today's build",expr:"capacity + (if build = \"battery\" then battery_step else 0)"},
@@ -100,7 +100,7 @@ function decision(rules,P){
     D[p+"left"]={type:"number",desc:`Energy stored after hour ${h}`,expr:`min(capacity_now, ${cur})`};
     D[p+"blocks_lit"]={type:"number",desc:`Blocks with power in hour ${h}`,expr:rows.map(r=>`${p}${r}_lit`).join(" + ")};
     D[p+"lights_dark"]={type:"number",desc:`1 if the streetlights were dark in hour ${h}`,expr:`if has_lights and not(${p}lights_on) then 1 else 0`};
-    D[p+"approval"]={type:"number",desc:`Approval so far, after hour ${h}`,expr:`max(0, 100 - (${Array.from({length:h},(_,k)=>`(blocks - h${k+1}_blocks_lit)`).join(" + ")}) * block_dark_penalty - (${Array.from({length:h},(_,k)=>`h${k+1}_lights_dark`).join(" + ")}) * lights_dark_penalty)`};
+    D[p+"approval"]={type:"number",desc:`Approval so far, after hour ${h}`,expr:`max(0, floor(100 * (block_hours - (${Array.from({length:h},(_,k)=>`(blocks - h${k+1}_blocks_lit)`).join(" + ")})) / block_hours) - (${Array.from({length:h},(_,k)=>`h${k+1}_lights_dark`).join(" + ")}) * lights_dark_penalty)`};
   }
   const H=[1,2,3,4,5,6];
   Object.assign(D,{
@@ -108,12 +108,12 @@ function decision(rules,P){
     "dark_light_hours":{type:"number",desc:"Hours the streetlights were dark",expr:H.map(h=>`h${h}_lights_dark`).join(" + ")},
     "hospital_failed":{type:"boolean",desc:"Did the hospital go dark at any hour?",expr:`has_hospital and not(${H.map(h=>`h${h}_hospital_on`).join(" and ")})`},
     "factory_hours":{type:"number",desc:"Hours the factory ran tonight",expr:H.map(h=>`(if h${h}_factory_on then 1 else 0)`).join(" + ")},
-    "approval":{type:"number",desc:"City approval at dawn, 0 to 100",expr:"max(0, min(100, 100 - dark_block_hours * block_dark_penalty - dark_light_hours * lights_dark_penalty))"},
+    "approval":{type:"number",desc:"City approval at dawn, 0 to 100: the share of the night's block-hours that had power, less the dark streetlight hours",expr:"max(0, min(100, floor(100 * (block_hours - dark_block_hours) / block_hours) - dark_light_hours * lights_dark_penalty))"},
     "passed":{type:"boolean",desc:"The city made it: the hospital never went dark and approval stayed at or above the bar",expr:"not(hospital_failed) and approval >= pass_approval"},
     "hours":{type:["Hour"],desc:"Each night hour, for drawing",expr:"["+H.map(h=>`{hour: ${h}, available: h${h}_avail, hospital_on: h${h}_hospital_on, lights_on: h${h}_lights_on, factory_on: h${h}_factory_on, blocks_lit: h${h}_blocks_lit, battery: h${h}_left, approval: h${h}_approval}`).join(", ")+"]"},
     "lit_by_row":{type:["RowHour"],desc:"Blocks with power in each row, each hour, for drawing",expr:"["+H.flatMap(h=>rows.map(r=>`{hour: ${h}, row: ${r.slice(3)}, lit: h${h}_${r}_lit}`)).join(", ")+"]"},
     "city_next":{type:"City",desc:"What the city keeps for the next night",expr:"{panels: panels_now, capacity: capacity_now + factory_hours * factory_storage, turbines: turbines_now}"},
-    "lines":{type:["Line"],desc:"The night, line by line, with the rule behind each",expr:"[{label: \"Battery at dusk\", value: dusk_battery, why: string(panels_now) + \" panels x sunlight \" + string(sun) + \" x \" + string(panel_yield) + \", up to \" + string(capacity_now)}, {label: \"Wind over the night\", value: (wind[1] + wind[2] + wind[3] + wind[4] + wind[5] + wind[6]) * turbines_now, why: (if turbines_now = 1 then \"1 turbine\" else string(turbines_now) + \" turbines\")}, {label: \"Block-hours in the dark\", value: dark_block_hours, why: string(blocks) + \" blocks; each dark hour costs \" + string(block_dark_penalty) + \" approval\"}, {label: \"Streetlight hours in the dark\", value: dark_light_hours, why: \"Each costs \" + string(lights_dark_penalty) + \" approval\"}, {label: \"Factory hours\", value: factory_hours, why: if has_factory then \"Only when the hospital and what is below it on your list have their power until morning. +\" + string(factory_hours * factory_storage) + \" battery storage for the next nights\" else \"No factory yet\"}, {label: \"Hospital\", value: if hospital_failed then 0 else 1, why: if has_hospital then (if hospital_failed then \"It went dark. The night is lost\" else \"Served first, with its power kept until morning: it stayed on\") else \"No hospital yet\"}, {label: \"Approval at dawn\", value: approval, why: \"You need \" + string(pass_approval) + \" to pass\"}]"}
+    "lines":{type:["Line"],desc:"The night, line by line, with the rule behind each",expr:"[{label: \"Battery at dusk\", value: dusk_battery, why: string(panels_now) + \" panels x sunlight \" + string(sun) + \" x \" + string(panel_yield) + \", up to \" + string(capacity_now)}, {label: \"Wind over the night\", value: (wind[1] + wind[2] + wind[3] + wind[4] + wind[5] + wind[6]) * turbines_now, why: (if turbines_now = 1 then \"1 turbine\" else string(turbines_now) + \" turbines\")}, {label: \"Block-hours in the dark\", value: dark_block_hours, why: \"Of \" + string(block_hours) + \" tonight (\" + string(blocks) + \" blocks x 6 hours). Approval is the share that had power\"}, {label: \"Streetlight hours in the dark\", value: dark_light_hours, why: \"Each costs \" + string(lights_dark_penalty) + \" approval\"}, {label: \"Factory hours\", value: factory_hours, why: if has_factory then \"Only when the hospital and what is below it on your list have their power until morning. +\" + string(factory_hours * factory_storage) + \" battery storage for the next nights\" else \"No factory yet\"}, {label: \"Hospital\", value: if hospital_failed then 0 else 1, why: if has_hospital then (if hospital_failed then \"It went dark. The night is lost\" else \"Served first, with its power kept until morning: it stayed on\") else \"No hospital yet\"}, {label: \"Approval at dawn\", value: approval, why: \"You need \" + string(pass_approval) + \" to pass\"}]"}
   });
   // the player's list, shown in the model for reading
   D["off_first"]={type:"string",desc:"Player rule: what goes dark first when power runs short",expr:`"${rules.order.filter(it=>it!=="factory"||!P||P.has_factory).map(label).join(", then ")}"`};
@@ -142,10 +142,10 @@ const expandList=(code,n)=>code.split("").flatMap(c=>c==="L"?["lights"]:c==="F"?
 const plan=s=>s.split(" ").map(x=>{ const [b,code]=x.split("/"); return [{p:"panel",b:"battery",t:"turbine"}[b],code]; });
 const planNight=(g,ph)=>{ const [build,code]=g.plan[ph]; return [build,{order:expandList(code,ensurePhase(ph).rows)}]; };
 const PLANS={
-  best:{label:"Longest game",plan:plan("p/LFR b/LFR t/LFR t/LFR p/LFR p/LRF p/LFR p/LRF t/LFR t/LFR t/LFR t/LFR b/LFR p/LFR")},
+  best:{label:"Longest game",plan:plan("p/LFR b/LFR t/LFR p/LFR p/LFR b/LRF t/FRL p/LFR p/LRF t/LRF t/RLF t/FRL p/RLF p/RLF p/FRL t/FRL t/FRL")},
   turbines:{label:"Only wind turbines",plan:plan("t/LFR t/LFR t/LFR t/LFR t/LFR t/LFR")},
-  rhythm:{label:"A turbine, a panel, a battery",plan:plan("t/FLR p/FLR b/FLR t/FLR p/FLR b/FLR t/FLR p/FLR b/FLR t/FLR p/FLR")},
-  homes:{label:"Homes go dark first",plan:plan("p/RLF p/RLF p/RLF")}};
+  rhythm:{label:"A turbine, a panel, a battery",plan:plan("t/FLR p/FLR b/FLR t/FLR p/FLR b/FLR t/FLR")},
+  homes:{label:"Homes go dark first",plan:plan("p/RLF p/RLF")}};
 /* ---------- state ---------- */
 /* ---------- the aityx key, as in every aityx demo (packages/aityx_web) ----------
    1. The user's key, set, changed or forgotten in this page's own small form (the key strip), or on the demos
@@ -215,14 +215,14 @@ async function saveKey(e){
 // the header's way back to the demos page: not shown embedded, where the user stays on the page around the app
 if(EMBED) document.getElementById("demoslink").hidden=true;
 const V=(a,k)=>{const x=a&&a[k]; if(x==null) return undefined; if(typeof x!=="object"||Array.isArray(x)) return x; for(const f of ["value","choice","number","date","noul","level","score"]) if(f in x) return x[f]; return x;};
-let bestNights=0; try{ bestNights=+localStorage.getItem("outpost.nights.survived.v5")||0; }catch(_){}
-const RULES_V=6; // v6: no star rating; v5: party hours and wind swings that grow night by night; v4: the city is a grid of blocks that grows every 5 nights, each row a line in the list
+let bestNights=0; try{ bestNights=+localStorage.getItem("outpost.nights.survived.v7")||0; }catch(_){}
+const RULES_V=7; // v7: approval is the share of block-hours with power, 70 to pass, dark streetlights cost 3, the battery starts at 90; v6: no star rating; v5: party hours and wind swings that grow night by night; v4: the city is a grid of blocks that grows every 5 nights, each row a line in the list
 const RUNORDER=Object.keys(PLANS);
 const RUNTITLE=Object.fromEntries(RUNORDER.map(k=>[k,PLANS[k].label]));
-const RUNINFO={best:"The longest game with the rows kept together in the list, found by trying every build and every such list. It builds all three, each when the forecast asks for it.",
-  turbines:"Builds nothing but wind turbines. Fine in the storms, but the first calm night, with no wind at all, finds too little stored: five panels cannot fill the battery.",
+const RUNINFO={best:"The longest game with the rows kept in order in the list (row 1 first to go dark), found by trying every build and every such list. It builds all three, each when the forecast asks for it. Order the rows yourself and your city can last even longer.",
+  turbines:"Builds nothing but wind turbines. Fine in the storms, but the first calm night, with no wind at all, finds too little stored for a city that has just grown.",
   rhythm:"Builds a turbine, a panel and a battery in turn, whatever the forecast says, with the factory first to go dark.",
-  homes:"Puts every row of blocks first in line to go dark, and builds only panels. From night 3 the factory and the streetlights take the power the homes needed."};
+  homes:"Puts every row of blocks first in line to go dark, and builds only panels. On night 2 the hospital opens, and too many homes are left in the dark."};
 const freshRules=()=>({order:["lights","factory",...rowIds(GRID0)]});
 let G, RP={run:RUNORDER.find(k=>REC[k])||null,timer:0,phase:0,hour:-1,hold:0};
 function newGame(){ G={phase:0,city:{...START},start:{...START},build:null,rules:freshRules(),won:[],state:"plan",a:null,hour:-1,timer:0,busy:false,eggOdds:0,egg:null,eggBag:[],best0:bestNights}; }
@@ -327,7 +327,7 @@ function endNight(){
   drawMorning(G.phase,a); // daylight returns when the night ends (drawing only)
   G.state=ok?"won":"lost"; renderReceipt(a);
   if(ok){ G.won[G.phase]=true; G.city=V(a,"city_next");
-    if(live()){ const s=G.won.filter(Boolean).length; if(s>bestNights){ bestNights=s; try{localStorage.setItem("outpost.nights.survived.v5",s);}catch(_){} } }   // the best is kept night by night, so Start over doesn't drop it
+    if(live()){ const s=G.won.filter(Boolean).length; if(s>bestNights){ bestNights=s; try{localStorage.setItem("outpost.nights.survived.v7",s);}catch(_){} } }   // the best is kept night by night, so Start over doesn't drop it
     $("result").innerHTML=`Night ${G.phase+1} survived · approval ${Math.round(V(a,"approval"))}%.`;
     setBanner("ok",`Morning · the city made it`);
     if(live()){ clearTimeout(nextDay.t); nextDay.t=setTimeout(nextDay,3200); }   // the next day starts on its own
@@ -684,9 +684,9 @@ function sceneFrame(ph,state,tod){
     const nw=r>=PREVR||c>=PREVR, kb=v=>v*KB;
     add(gx-kb(.12),gy-kb(.08),gx+kb(w+.12),gy+kb(d+.12),kb(h+20),rise(g,gx,gy,kb(w),kb(d),PREVR&&nw?ph:-9,.05+(nw?(r+c)*.08:0)),{name:"block"+i,parts:[[gx-kb(.08),gy,gx+kb(w+.06),gy+kb(d+.1),kb(38)],[gx+kb(.68),gy+kb(.18),gx+kb(.82),gy+kb(.32),kb(42)]]}); }
   // the row tags: which row is which in your list, and at night how many of its blocks have power
-  for(let r=0;r<RW;r++){ const gy=AY0+(r+.5)*CPY, x=X(AX0-.1,gy)-8, y=Y(AX0-.1,gy)+3, n=rowLit(r), ph0=partyHours(r), t=NIGHT?`ROW ${r+1}${partyAt(r)?" · PARTY":""} · ${n}/${RW}`:`ROW ${r+1}${ph0.length?" · PARTY"+(ph0.length>1?" ×"+ph0.length:""):""}`, wd=t.length*5.6+12;
+  for(let r=0;r<RW;r++){ const gy=AY0+(r+.5)*CPY, x=X(AX0-.1,gy)-8, y=Y(AX0-.1,gy)+3, n=rowLit(r), ph0=partyHours(r), t=NIGHT?`ROW ${r+1}${partyAt(r)?" · PARTY":""} · ${n}/${RW}`:`ROW ${r+1}${ph0.length?" · PARTY"+(ph0.length>1?" ×"+ph0.length:""):""}`, wd=t.length*5.6+12, th=Math.min(14,CPY*TH/2-1.3);
     const col=NIGHT?(n>=RW?"#6fe0ff":n>0?"#f2c14e":"#ef6b6b"):"#cfd6df";
-    late+=`<g class="rowtag"><rect x="${(x-wd).toFixed(1)}" y="${y-9}" width="${wd.toFixed(1)}" height="14" rx="7" fill="rgba(10,14,20,.72)" stroke="${col}" stroke-width=".8"/><text x="${(x-wd/2).toFixed(1)}" y="${y+1}" text-anchor="middle" font-family="Red Hat Mono,monospace" font-size="9" font-weight="600" fill="${col}">${t}</text></g>`; }
+    late+=`<g class="rowtag"><rect x="${(x-wd).toFixed(1)}" y="${(y-2-th/2).toFixed(1)}" width="${wd.toFixed(1)}" height="${th.toFixed(1)}" rx="${(th/2).toFixed(1)}" fill="rgba(10,14,20,.72)" stroke="${col}" stroke-width=".8"/><text x="${(x-wd/2).toFixed(1)}" y="${y+1}" text-anchor="middle" font-family="Red Hat Mono,monospace" font-size="9" font-weight="600" fill="${col}">${t}</text></g>`; }
 
   // ---- shops on the main road (closed at night: not on the grid), clock tower on the middle one ----
   if(TOWN){ const fac=["#f2d7b6","#d4e6ea","#f1cccc"], sid=["#dcc2a2","#bdd0d4","#dbb6b6"], aw=["#e36742","#3f74c9","#5aa53d"];
@@ -796,7 +796,7 @@ function sceneFrame(ph,state,tod){
     addAt(gx,gy,.62,.6,16,NEWB==="panel"&&i===nPan-1?freshG(g,gx,gy,.62,.6,i>=10?50:16,"NEW PANEL"):g,{name:"panel"+i}); }
 
   // ---- storage: battery containers with a charge gauge (stored energy vs capacity, from aityx) ----
-  const capDraw=cap+(state.ghost==="battery"?30:0), cells=Math.min(5,Math.max(1,Math.round(capDraw/35))), cellCap=capDraw/cells;
+  const capDraw=cap+(state.ghost==="battery"?30:0), cells=Math.min(5,Math.max(1,Math.round(capDraw/30))), cellCap=capDraw/cells;
   zone(.3,8.5,.65+cells*.85,9.95);                                 // battery yard and the ground in front of it
   for(let i=0;i<cells;i++){ const gx=.65+i*.85, gy=8.55, w=.7, d=.6, h=22;
     const f=stored==null?0:Math.max(0,Math.min(1,(stored-i*cellCap)/cellCap));
@@ -1106,7 +1106,7 @@ function renderReceipt(a){
   h+=tile("Blocks lit at 6 AM",`${last.blocks_lit} of ${P.blocks}`,`${V(a,"dark_block_hours")} block-hours in the dark, ${P.rows} rows of ${P.rows}`,last.blocks_lit>=P.blocks?"good":last.blocks_lit>0?"warn":"bad");
   if(P.has_hospital) h+=tile("Hospital",yes(V(a,"hospital_failed"))?"Went dark":"On all night","",yes(V(a,"hospital_failed"))?"bad":"good");
   if(P.has_factory) h+=tile("Factory",`${V(a,"factory_hours")??0} of 6 hours`,`+${(V(a,"factory_hours")||0)*FACTORY_STORAGE} storage`,(V(a,"factory_hours")||0)>0?"good":"");
-  else h+=tile("Streetlights",`${V(a,"dark_light_hours")} dark hour${V(a,"dark_light_hours")===1?"":"s"}`,"when they should have been on",V(a,"dark_light_hours")?"warn":"good");
+  h+=tile("Streetlights",`${V(a,"dark_light_hours")} dark hour${V(a,"dark_light_hours")===1?"":"s"}`,esc(((V(a,"lines")||[]).find(l=>/Streetlight/.test(l.label))||{}).why||"when they should have been on"),V(a,"dark_light_hours")?"warn":"good");
   h+=`</div><div class="rulechips"><div>Off first: <b>${esc(V(a,"off_first")||"")}</b></div></div>`;
   const lines=V(a,"lines")||[], fmt=l=>/Hospital/.test(l.label)?(!P.has_hospital?"—":l.value?"on":"dark"):/Approval/.test(l.label)?Math.round(l.value)+"%":/Factory/.test(l.label)&&!P.has_factory?"—":Math.round(l.value*10)/10;
   const grp=[["Energy",/Battery|Wind/],["The city",/Block|Streetlight|Factory|Hospital/],["Result",/Approval/]];
@@ -1238,7 +1238,7 @@ function ui(){
     const {ns,n,last}=runEnd(r), ev=[], nights=f=>ns.map((a,i)=>f(a,i)?i+1:0).filter(Boolean);
     const fh=nights(a=>V(a,"factory_hours")>0); if(fh.length) ev.push(`The factory adds battery storage on night${fh.length>1?"s":""} ${fh.length>1?fh.slice(0,-1).join(", ")+" and "+fh[fh.length-1]:fh[0]}`);
     const ld=nights(a=>V(a,"dark_light_hours")>0); if(ld.length) ev.push(`Streetlights go dark on night ${ld[0]}`);
-    if(last&&!V(last,"passed")) ev.push(V(last,"hospital_failed")?`Night ${n}: the hospital goes dark`:`Night ${n}: the hospital holds, but homes go dark (approval ${Math.round(V(last,"approval"))}%)`);
+    if(last&&!V(last,"passed")) ev.push(V(last,"hospital_failed")?`Night ${n}: the hospital goes dark`:`Night ${n}: the hospital holds, but ${V(last,"dark_light_hours")>0?"the streetlights and homes go dark":"homes go dark"} (approval ${Math.round(V(last,"approval"))}%)`);
     else ev.push(`Still standing after ${n} nights`);
     $("rundetail").innerHTML=`${esc(RUNINFO[RP.run]||"")}<ul>${ev.map(e=>`<li>${esc(e)}</li>`).join("")}</ul>`; } }
   $("play").disabled=!RP.run; $("rnext").disabled=!RP.run; $("play").textContent=RP.timer?"Ⅱ Pause":"▶ Play";

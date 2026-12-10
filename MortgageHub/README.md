@@ -32,8 +32,8 @@ the **API keys** page of [console.aityx.ai](https://console.aityx.ai), then
 open the index page (http://localhost:8800/demos/, or `/demos/` on port
 8800 in a codespace), paste it in **Your aityx key** and choose **Check
 and save**. Mortgage Hub and every other demo on that address use it from
-then on: it stays in your browser ("Remember on this device" or "Only
-this session"), and the app sends it only to aityx.
+then on: it stays in your browser, on this device, until **Forget key**
+removes it, and the app sends it only to aityx.
 
 Without a key of yours, the app uses the index server's **dev key**, when
 it has one (`AITYX_API_KEY` in its environment or in the repository's
@@ -99,8 +99,9 @@ The artifact's group and artifact IDs, `aityx:mortgagehub`, are in
 
 That link opens this repository's **aityx demos** dev container on a
 4-core machine (16 GB RAM). It starts the index, which serves Mortgage Hub
-with the rest of its group (Contact Hub, Cellfie, PokerFace, RoboRules and
-RiverRace). To choose for yourself instead, use *Code → Codespaces → New
+with the rest of its group (Contact Hub, Health Plan, Cellfie, Outpost,
+PokerFace, RoboRules and RiverRace; not yet Holiday Split, which needs
+Node). To choose for yourself instead, use *Code → Codespaces → New
 with options* and pick **aityx demos** as the dev container
 configuration; the other one, **datyx demos**, doesn't include Mortgage
 Hub. Mortgage Hub's own dev container, the one the group's were copied

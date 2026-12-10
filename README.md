@@ -27,10 +27,9 @@ The key stays in your browser, and every aityx demo uses it. A demo opened
 without a key asks for it itself, in a small form where it calls aityx (the
 key, optionally the aityx URL, and a link to the console): a key saved there
 is the same key, for the index page and every other demo. With a key set,
-the form isn't there. tatyx asks
-for a key in its own **Your aityx key** panel. Poker Tour plays on the
-host's key, and HealthHub's server holds its own. To skip this step, give
-the servers a dev key (see [A dev key](#a-dev-key)).
+the form isn't there. tatyx and Poker Tour ask for a key in their own
+Profile tab, and HealthHub's server holds its own. To skip this step for the
+aityx demos, give the index server a dev key (see [A dev key](#a-dev-key)).
 
 ## aityx
 
@@ -116,19 +115,21 @@ fired. [README](RiverRace/README.md)
 ![RoboRules: Rammer and Dodger in battle, each turn played by aityx](Index/www/roborules.gif)
 
 Tanks fight until one is left. Each robot's rules decide how it drives,
-aims and fires, based on what it senses. aityx plays the battle itself, up
-to 50 turns per call. Pick Robocode's sample robots or random ones, and edit
+aims and fires, based on what it senses. aityx plays the battle itself, 20
+turns per call. Pick Robocode's sample robots or random ones, and edit
 any robot's rules. [README](RoboRules/README.md)
 
 ### Outpost
 
 ![Outpost: a recorded game, each night run hour by hour by aityx, the houses lit and the hospital kept on](Index/www/outpost.gif)
 
-A city grows every night. By day you build a solar panel, a battery or a
-wind turbine; before night you write the rules for what goes dark first.
+A city starts as 2 × 2 blocks and gains a row and a column every five
+nights. By day you build a solar panel, a battery or a wind turbine; before
+night you order the list of what goes dark first, a line for each row of
+blocks.
 Each night is one aityx call that runs it hour by hour, and the page draws
 only what aityx answers, with a receipt that gives the rule behind every
-number. How many nights can your city survive? [README](Outpost/README.md)
+number. How many nights can your city thrive? [README](Outpost/README.md)
 
 ### PokerFace
 
@@ -159,10 +160,10 @@ Run them with `./start-multyx.sh` and open http://localhost:9700/.
 
 ![Poker Tour: hands of hold'em at the tour's table, each move decided by aityx, every call and the rule behind it in the sidebar](multyx-index/www/pokertour.gif)
 
-PokerFace's table for the people of aletyx (Google sign-in, `aletyx.com` and
-`aletyx.ai`), on the host's aityx key. The app fetches that key from S3 with
-the player's identity. Players enter their strategies in the tour, which
-plays a tournament four times a day and whenever an admin asks. On AWS it is
+PokerFace's table for a team: players sign in with Google and play on their
+own aityx key, set in Profile. They enter their strategies in the tour,
+which plays a tournament on the server's own key four times a day,
+whenever an admin asks and whenever a player enters a strategy. On AWS it is
 serverless (`bash PokerTour/deploy/deploy.sh`). [README](PokerTour/README.md)
 
 ### tatyx
@@ -198,9 +199,9 @@ start takes a few minutes.
 
 ![The datyx dashboard: HealthHub's tables in the catalogue, tagged for DeepAR, then training, inference and health](datyx-index/www/datyx-dashboard.gif)
 
-The views of datyx, with every API call in a side panel: data sources, the
-catalogue and its tags for DeepAR and XGBoost, training runs and their
-results, inference, an audit of every request, and the health of each
+The views of datyx: data sources, the catalogue and its tags for DeepAR
+and XGBoost, training runs and their results, inference, the calls datyx
+routes to aityx, an audit of every request, and the health of each
 service. It only displays data: the logic lives in the API.
 [README](datyx-dashboard/README.md)
 
@@ -250,8 +251,10 @@ never reaches the browser.
 Local development runs on aityx staging: the `.env` key is a staging key,
 with `AITYX_URL=https://api-stage.aityx.ai`. Published demos carry no key
 and call production (`https://api.aityx.ai`) with each visitor's key.
-Deploys read only `AITYX_PROD_URL` and `AITYX_PROD_API_KEY`. The same `.env`
-key runs each demo's `scripts/model-test.sh`.
+Deploys read only production's aityx settings: `AITYX_PROD_URL` and the
+leaderboards' keys (`POKERTOUR_PROD_LEADERBOARD_KEY`,
+`TATYX_PROD_LEADERBOARD_KEY`). The same `.env` key runs the
+`scripts/model-test.sh` of each demo that has one.
 
 Nothing that git ignores goes into a Docker image. Run
 [sync-dockerignore.sh](sync-dockerignore.sh) after changing a `.gitignore`
@@ -259,9 +262,10 @@ or adding a Dockerfile.
 
 ## Running on Kubernetes
 
-Every demo also runs on a local Kubernetes cluster made with
-[kind](https://kind.sigs.k8s.io), on the same ports plus 10000, so it can
-run beside a local start. See [k8s/](k8s/README.md).
+Every demo but Health Plan, Holiday Split and Outpost also runs on a local
+Kubernetes cluster made with [kind](https://kind.sigs.k8s.io), on the same
+ports plus 10000, so it can run beside a local start. See
+[k8s/](k8s/README.md).
 
 ```bash
 brew install kind            # kubectl comes with Docker Desktop
@@ -281,7 +285,7 @@ has its own port; on Kubernetes, the same port plus 10000.
 
 | What | Local | Kubernetes |
 |---|---|---|
-| aityx index, the six aityx demos at `/demos/<slug>/` | http://localhost:8800/demos/ | http://localhost:18800/demos/ |
+| aityx index, the nine aityx demos at `/demos/<slug>/` (six on Kubernetes: not Health Plan, Holiday Split or Outpost) | http://localhost:8800/demos/ | http://localhost:18800/demos/ |
 | multyx index | http://localhost:9700/ | http://localhost:19700/ |
 | tatyx | http://localhost:9710/tatyx/ | http://localhost:19710/tatyx/ |
 | Poker Tour | http://localhost:9810/pokertour/ | http://localhost:19810/pokertour/ |
@@ -304,15 +308,18 @@ The group indexes link to the demos of their own run: the multyx index on
 ## Codespaces
 
 Each group's badge opens its own dev container on a 4-core machine (16 GB),
-which starts the group and opens its index. The web ports are made public,
+which starts the group and opens its index (the aityx image has no Node
+yet, so its codespace skips Holiday Split). The web ports are made public,
 so you can share the links, and each visitor sets their own key. If a port
 shows Private, switch it to **Public** in the **Ports** panel.
 
-Optionally, add an `AITYX_API_KEY`
-[Codespaces secret](https://github.com/settings/codespaces) with access to
-this repository. The servers lend it to visitors who haven't set a key. It
-is never written to disk, logged or sent to a browser. An `AITYX_URL`
-secret sets the endpoint (`https://api.aityx.ai` by default).
+Optionally, add an `AITYX_API_KEY` [Codespaces
+secret](https://github.com/settings/codespaces) with access to this
+repository. The aityx index server lends it to visitors who haven't set a
+key; in the multyx codespace it plays the leaderboards, and in the datyx one
+HealthHub runs on it. It is never written to disk, logged or sent to a
+browser. An `AITYX_URL` secret sets the endpoint (`https://api.aityx.ai` by
+default).
 
 Each dev container uses a published image with the toolchain and the
 demos' release builds, so a codespace starts in seconds. Only demos changed

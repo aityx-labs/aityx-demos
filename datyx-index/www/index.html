@@ -132,7 +132,7 @@
       {
         folder: 'datyx-dashboard', port: p.DATYX_DASHBOARD_WEB_PORT, name: 'datyx dashboard',
         what: 'The views of datyx: an app that calls the datyx API',
-        desc: 'A web app, like every demo\'s, that invokes the datyx API and shows what it answers: the data sources on record, the catalogue and its tags for DeepAR and XGBoost, the models datyx trains with their results and every run, the account of the calls to them (inference), an audit of every request and response, the health of the API, PostgreSQL and OpenMetadata, and your profile. Views only; the data and the logic are the API\'s. Sign in with Google.',
+        desc: 'A web app, like every demo\'s, that invokes the datyx API and shows what it answers: the data sources on record, the catalogue and its tags for DeepAR and XGBoost, the models datyx trains with their results and every run, the account of the calls to them (inference), the calls datyx routes to aityx, an audit of every request and response, the health of the API, PostgreSQL and OpenMetadata, and your profile. Views only; the data and the logic are the API\'s. Sign in with Google.',
         chips: ['Dashboard', 'calls the datyx API', 'Training', 'Inference', 'Google sign-in'],
         icon: 'data',
         links: [
@@ -143,8 +143,8 @@
       {
         folder: 'datyx', port: p.DATYX_API_PORT, path: '/q/swagger-ui', name: 'datyx API',
         what: 'A Quarkus API with PostgreSQL and OpenMetadata',
-        desc: 'REST on Quarkus and GraalVM with Hibernate and Panache over PostgreSQL: the data sources users add, each in the profile of whoever added it, with its access details encrypted with that profile\'s key; users signed in with Google through OpenID Connect. Its health check, /api/health, covers PostgreSQL and OpenMetadata, the catalogue it registers data in (its own UI on ' + p.DATYX_OPENMETADATA_PORT + ': admin@open-metadata.org, password admin). It trains the groups tagged for XGBoost there itself, with XGBoost4J, at start and as often as their table says, and scores series with them on demand, accounting for every call. API only: Open shows its Swagger UI. Ports ' + p.DATYX_API_PORT + (cluster ? ' and ' + p.DATYX_OPENMETADATA_PORT : ' to ' + p.DATYX_DEBUG_PORT) + '.',
-        chips: ['Quarkus API', 'PostgreSQL', 'OpenMetadata', 'XGBoost', 'OpenID Connect'],
+        desc: 'REST on Quarkus and GraalVM with Hibernate and Panache over PostgreSQL: the data sources users add, each in the profile of whoever added it, with its access details encrypted with that profile\'s key; users signed in with Google through OpenID Connect. Its health check, /api/health, covers PostgreSQL and OpenMetadata, the catalogue it registers data in (its own UI on ' + p.DATYX_OPENMETADATA_PORT + ': admin@open-metadata.org, password admin). It trains the groups tagged for XGBoost or DeepAR there itself, with XGBoost4J or DJL, at start and as often as their table says, and scores series with them on demand, accounting for every call. API only: Open shows its Swagger UI. Ports ' + p.DATYX_API_PORT + (cluster ? ' and ' + p.DATYX_OPENMETADATA_PORT : ' to ' + p.DATYX_DEBUG_PORT) + '.',
+        chips: ['Quarkus API', 'PostgreSQL', 'OpenMetadata', 'XGBoost', 'DeepAR', 'OpenID Connect'],
         icon: 'api',
       },
       {
@@ -213,7 +213,7 @@
         : 'Everything runs locally on its own port, ' + range + ': start the group with <code>./start-datyx.sh</code> at the ' +
           'root of the repository, stop it with <code>./stop-datyx.sh</code>; or <code>docker compose up</code> in each folder.';
       document.getElementById('others').textContent =
-        'The six aityx demos have an index of their own, on port ' + p.AITYX_INDEX_PORT + ', at /demos/; the multyx group\'s, Poker Tour and tatyx, is on ' + p.MULTYX_INDEX_PORT + '.';
+        'The nine aityx demos have an index of their own, on port ' + p.AITYX_INDEX_PORT + ', at /demos/; the multyx group\'s, Poker Tour and tatyx, is on ' + p.MULTYX_INDEX_PORT + '.';
     }
 
     // The settings are the server's (GET /api/settings), so the same page

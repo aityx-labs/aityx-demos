@@ -113,15 +113,15 @@
       {
         folder: 'tatyx', port: p.TATYX_PORT, path: '/tatyx/', name: 'tatyx',
         what: 'Build the sites, hack the mainframe: every megabyte decided on aityx',
-        desc: 'A web game in the look of Tron and the sound of synthwave: three teams race to hack into the mainframe in the middle of the map, each from its own sector, finding the map\'s sites and the links between them and building bytes on the sites over links that rot unless renewed. Every team fields the five bots of aityx (the Anchor, the Builder, the Tester, the Combinator and the Explorer) under a colour tag of its own, and every megabyte it builds is one decision: which bot to deploy, or a megabyte into the hack. Each team\'s strategy is an aityx decision model, one of five presets or its own, uploaded; players sign in with Google, and a leaderboard plays the presets on the server. Phaser 4, TypeScript. Port ' + p.TATYX_PORT + '.',
+        desc: 'A web game in the look of Tron and the sound of synthwave: three teams race to hack into the mainframe in the middle of the map, each from its own sector, finding the map\'s sites and the links between them and building bytes on the sites over links that rot unless renewed. Every team fields the five bots of aityx (the Anchor, the Builder, the Tester, the Combinator and the Explorer) under a colour tag of its own, and every megabyte it builds is one decision: which bot to deploy, or a bot to send into the hack. Each team\'s strategy is an aityx decision model, one of five presets or its own, uploaded; players sign in with Google, and a leaderboard plays the presets and the strategies players enter against each other on the server. Phaser 4, TypeScript. Port ' + p.TATYX_PORT + '.',
         chips: ['Game', 'Phaser 4', 'TypeScript', 'Web Audio', 'Node server', 'aityx'],
         icon: 'bot',
       },
       {
         folder: 'PokerTour', port: p.POKERTOUR_WEB_PORT, path: '/pokertour/', name: 'Poker Tour',
-        what: 'PokerFace for a team: sign in, play on the host\'s key, enter the tour',
-        desc: 'The poker simulator of the aityx group, for the people of aletyx: sign in with Google (aletyx.com or aletyx.ai), and the app fetches the host\'s aityx key from S3 with that identity (no API in between) and opens the table. Write a strategy or download a preset to start from, and enter it in the tour: a tournament among the strategies in the tour is played on aityx four times a day, and whenever an admin asks, and the leaderboard follows. One server here; serverless on AWS (S3, CloudFront, Lambda, an EventBridge schedule). Port ' + p.POKERTOUR_WEB_PORT + '.',
-        chips: ['Game', 'Flutter', 'Dart server', 'Google sign-in', 'S3 key', 'leaderboard', 'aityx'],
+        what: 'PokerFace for a team: sign in, play on your own key, enter the tour',
+        desc: 'The poker simulator of the aityx group, for a team: sign in with Google (any account), set your own aityx key in Profile, and the table opens on it. Write a strategy or download a preset to start from, and enter it in the tour: a tournament among the strategies in the tour is played on aityx, on the server\'s own key, four times a day, whenever an admin asks and whenever a player enters a strategy, and the leaderboard follows. One server here; serverless on AWS (S3, CloudFront, Lambda, an EventBridge schedule). Port ' + p.POKERTOUR_WEB_PORT + '.',
+        chips: ['Game', 'Flutter', 'Dart server', 'Google sign-in', 'your own key', 'leaderboard', 'aityx'],
         icon: 'cards',
       },
     ];
@@ -177,7 +177,7 @@
         : 'Everything runs locally on its own port, ' + where + ': start the group with <code>./start-multyx.sh</code> at the ' +
           'root of the repository, stop it with <code>./stop-multyx.sh</code>.';
       document.getElementById('others').textContent =
-        'The six aityx demos have an index of their own, on port ' + p.AITYX_INDEX_PORT + ', at /demos/; the datyx group\'s is on ' + p.DATYX_INDEX_PORT + '.';
+        'The nine aityx demos have an index of their own, on port ' + p.AITYX_INDEX_PORT + ', at /demos/; the datyx group\'s is on ' + p.DATYX_INDEX_PORT + '.';
     }
 
     // The settings are the server's (GET /api/settings), so the same page

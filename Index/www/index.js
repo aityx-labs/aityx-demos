@@ -54,7 +54,7 @@ const demos = [
   {
     kind: 'game', folder: 'Outpost', name: 'Outpost',
     what: 'Keep a growing city’s lights on, one aityx call per night',
-    desc: 'Run the power of a city that grows every night. By day, build a solar panel, a battery or a wind turbine; before night, write the rules for what goes dark first. aityx runs the whole night, hour by hour, as a decision model, and the page only draws it: every number on the map and every line of the receipt, with the rule behind it. How many nights can your city survive?',
+    desc: 'Run the power of a city that starts as 2 × 2 blocks and gains a row and a column every five nights. By day, build a solar panel, a battery or a wind turbine; before night, order the list of what goes dark first, a line for each row of blocks. aityx runs the whole night, hour by hour, as a decision model, and the page only draws it: every number on the map and every line of the receipt, with the rule behind it. How many nights can your city thrive?',
     chips: ['aityx', 'simulation', 'game', 'user playable'],
     icon: 'bulb', codespace: 'aityx', console: false,
   },
@@ -85,7 +85,7 @@ const demos = [
     what: 'Who owes what for the holidays, settled by house rules',
     desc: 'Write the family’s group chat about a trip, from Thanksgiving at Mom’s to New Year’s at the lake with fifteen people. aityx reads who comes, for how many nights, what was spent, who isn’t paying and who doesn’t drink, and the house rules, a decision model on aityx, say who pays whom, how much and by when, with a receipt for everyone.',
     chips: ['aityx', 'natural language processing', 'accountable results'],
-    icon: 'receipt', codespace: 'aityx', console: false,
+    icon: 'receipt', codespace: false, console: false,
   },
 ];
 const icons = {

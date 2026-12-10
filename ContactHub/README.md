@@ -88,14 +88,15 @@ The artifact's group and artifact IDs, `aityx:contacthub`, are in
 
 [![Open Contact Hub and the other aityx demos in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/aityx-labs/aityx-demos?devcontainer_path=.devcontainer%2Faityx%2Fdevcontainer.json&machine=standardLinux32gb)
 
-That link opens this repository's **aityx demos** dev container on a
-4-core machine (16 GB RAM), which is what the Flutter builds want. It
-starts Contact Hub with the rest of its group, the aityx demos (Mortgage
-Hub, Cellfie, PokerFace, RoboRules and RiverRace), and the index page
-that links them. To choose for yourself instead, use *Code → Codespaces
-→ New with options* and pick **aityx demos** as the dev container
-configuration — the repository holds two groups of demos, each with its
-own, so the configuration matters.
+That link opens this repository's **aityx demos** dev container on a 4-core
+machine (16 GB RAM), which is what the Flutter builds want. It starts
+Contact Hub with the rest of its group, the aityx demos (Mortgage Hub,
+Health Plan, Cellfie, Outpost, PokerFace, RoboRules and RiverRace; Holiday
+Split needs Node, which the codespace doesn't have yet), and the index page
+that links them. To choose for yourself instead, use *Code → Codespaces →
+New with options* and pick **aityx demos** as the dev container
+configuration — the repository holds two groups of demos, each with its own,
+so the configuration matters.
 
 Once it's up, open the index page (`/demos/` on port 8800, which
 Codespaces opens in a browser tab for you), paste your

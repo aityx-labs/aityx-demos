@@ -2,7 +2,7 @@
 
 The datyx dashboard: a Flutter web app, in the aityx palette like every
 demo's app, that invokes the [datyx API](../datyx/) and shows what it
-answers, with every call in a side panel. Views only: the data and the
+answers, with every call in its Audit tab. Views only: the data and the
 logic live in the API, which runs from the `datyx/` folder. The two are
 one system in two folders, started together with HealthHub as the datyx
 group.
@@ -88,15 +88,16 @@ is off and the dashboard opens on the Local profile's data.
 
 ## The dashboard (datyx_dashboard/)
 
-One screen, five tabs: Data sources, the ones on record with a dialog
-to add one and a button to remove one; Catalog, what datyx makes of the
-data in each source (not read yet, so each shows as not catalogued);
-Audit, every call made: method, path, status, time, and the request and
-response bodies; Health, status cards (API with its profile and mode,
-PostgreSQL, OpenMetadata, sign-in) from `/api/health`, refreshed every
-15 s, and the
-dashboard's own version; Profile, the signed-in user's profile and its
-identities. A reload keeps the open tab (in the address, `?tab=`), the
+One screen, eight tabs: Data sources, the ones on record with a dialog to
+add one and a button to remove one; Catalog, what datyx makes of the data in
+each source and the time series tagged in it for training; Training, the
+models datyx trains, their runs and results; Inference, the account of the
+calls to them and a place to try one; aityx, the calls datyx routes to
+aityx; Audit, every call made: method, path, status, time, and the request
+and response bodies; Health, status cards (API with its profile and mode,
+PostgreSQL, OpenMetadata, sign-in) from `/api/health`, refreshed every 15 s,
+and the dashboard's own version; Profile, the signed-in user's profile and
+its identities. A reload keeps the open tab (in the address, `?tab=`), the
 sign-in and the audit (in the browser tab's session storage). See
 [specs/dashboard.md](specs/dashboard.md).
 

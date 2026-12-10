@@ -9,15 +9,15 @@ themselves, each under its own path; and "Your aityx key". The datyx
 group has its own index, [../datyx-index/](../datyx-index/), and so has
 the multyx group, [../multyx-index/](../multyx-index/).
 
-Every demo is a web app (Flutter, or for Holiday Split plain JavaScript
-built with Vite) that calls aityx from the browser, with
-the key the user sets once on this page: the page and the apps share one
-origin, so they share the browser's storage. A card's picture and **Open**
-open the app in a new tab without an opener (`rel="noopener"`), so a key
-still in the tab's sessionStorage (saved "only this session" before the
-page dropped that choice) isn't copied into it, where it would outlive the
-page's **Check and save** and **Forget key**. Every other link on the page
-(aityx.ai, the console, GitHub, Codespaces) opens a new tab too.
+Every demo is a web app (Flutter; static pages for Outpost and Health Plan;
+plain JavaScript built with Vite for Holiday Split) that calls aityx from
+the browser, with the key the user sets once on this page: the page and the
+apps share one origin, so they share the browser's storage. A card's picture
+and **Open** open the app in a new tab without an opener (`rel="noopener"`),
+so a key still in the tab's sessionStorage (saved "only this session" before
+the page dropped that choice) isn't copied into it, where it would outlive
+the page's **Check and save** and **Forget key**. Every other link on the
+page (aityx.ai, the console, GitHub, Codespaces) opens a new tab too.
 
 ## What it serves
 
@@ -56,8 +56,9 @@ every folder beside this one whose `group.id.txt` says `aityx`
 `package.json`, as Holiday Split), the slug being the folder's
 name in lower case. Its release build (each demo's `scripts/build.sh`:
 `flutter build web --release --base-href /demos/<slug>/
---no-web-resources-cdn`, the static page copied as it is, or Holiday
-Split's `vite build` with the same base, all into `<slug>_app/build/web`)
+--no-web-resources-cdn`, the static page copied (Outpost's with its
+version written in), or Holiday Split's `vite build` with the same base,
+all into `<slug>_app/build/web`)
 is served with `Cache-Control: no-cache`, and any path that isn't a file
 gets its `index.html` (the app routes it); a path that tries to leave the
 build is refused. A demo that isn't built answers 503 with a page that
@@ -163,9 +164,10 @@ aityx.ai itself `'self'` already covers the website) or
 The index page itself is never framed.
 
 What the website lists about each demo (its blueprint: name, summary, steps,
-highlights, links, recording file names) is written in the aityx
-marketplace's back office, not here. This repository only builds and hosts
-the demos and their recordings (`www/<slug>.gif`, `www/<slug>.mp4`).
+highlights, links, recording file names) is a JSON file in the website's own
+repository (`src/content/blueprints/<slug>.json`), not here. This repository
+only builds and hosts the demos and their recordings (`www/<slug>.gif`,
+`www/<slug>.mp4`).
 
 ## Run it
 

@@ -5,7 +5,7 @@ card per system (what it is, its technology, **Open** for it on its port
 here or, in a codespace, its forwarded URL, more links on that port where
 a card has them (the dashboard's **Training** and **Inference** tabs), **Source** on GitHub, and
 **Codespace** for the datyx group's dev container): the datyx dashboard, the datyx API
-(whose health check covers OpenMetadata) and HealthHub. The six aityx demos have their own index,
+(whose health check covers OpenMetadata) and HealthHub. The nine aityx demos have their own index,
 [../Index/](../Index/).
 
 - [www/index.html](www/index.html): the page. The cards' text is in it;

@@ -20,29 +20,29 @@ ordering the rows among themselves too, a city can last 19).
 The rules (the **City rules** tab has them all): each hour power goes down
 one line, the hospital first, then your list from the last to go dark to the
 first, and nothing takes power that the ones before it will need until
-morning. The factory, when it runs, adds battery storage for the next
-nights. Approval is the share of the night the blocks had power (every
-block, each of the six hours), less 3 for each hour of dark streetlights.
-The city starts with 5 panels and a battery of 90, enough for the first
-night and not the third: it has to keep building to keep up. The city has room
-for 15 panels and 7 turbines, and the Play tab shows tonight's weather and
-tomorrow's. No single kind of build wins: with the rows kept in order in
-the list and the best such list every night, only panels last 2 nights, only
-batteries 3 and only turbines 5; a turbine, a panel and a battery in turn
-last 11 (the best rhythm of five builds lasts 15), while building to the
-forecast lasts 16.
+morning, beyond what the wind brings. The factory, when it runs, adds
+battery storage for the next nights. Approval is the share of the night the
+blocks had power (every block, each of the six hours), less 3 for each hour
+of dark streetlights. The city starts with 5 panels and a battery of 90,
+enough for the first night and not the third: it has to keep building to
+keep up. The city has room for 15 panels and 7 turbines, and the Play tab
+shows tonight's weather and tomorrow's. No single kind of build wins: with
+the rows kept in order in the list and the best such list every night, only
+panels last 2 nights, only batteries 3 and only turbines 5; a turbine, a
+panel and a battery in turn last 11 (the best rhythm of five builds lasts
+15), while building to the forecast lasts 16.
 
 Now and then something silly happens in town at night: a giant lizard, a
 llama, a trillion dollars, a shooting star that tells the player they are
 lucky today, a sword held up out of the pond, the water tower leaving as a
 spaceship, a home that blinks its windows and yawns, a party behind the
-hospital windows, a family of ducks on the main road. The game never
-announces them: they just happen, each on a night that has what it plays
-with (a clear sky, the water tower, the hospital), and each once before any
-comes again. Each is only drawn, never sent to aityx, and changes no number. The chance grows 10
-points a night and starts again from zero after one shows. There is no star
-rating: a night is passed or lost, and the score is the nights the city
-keeps its lights on.
+hospital windows, a family of ducks on the main road. The game never warns
+of them: they just happen, in a **Meanwhile, in town** card on the map, each
+on a night that has what it plays with (a clear sky, the water tower, the
+hospital), and each once before any comes again. Each is only drawn, never
+sent to aityx, and changes no number. The chance grows 10 points a night and
+starts again from zero after one shows. There is no star rating: a night is
+passed or lost, and the score is the nights the city keeps its lights on.
 
 Each night is one call to aityx's `/v1/systemone`. The page sends the model
 (the loads, the penalties, your rules, the six hours of the night) and the
@@ -109,7 +109,8 @@ Only this origin's files run on the page (no CDN: the fonts are served from
 connect only to this origin and `https://*.aityx.ai`.
 
 To record the games again, open `/demos/outpost/#record` with a key set: the
-**Record** button replays the plans on aityx and downloads
+**Re-record all games** button (**Record N new games** when a game is new
+or its rules changed) plays the plans on aityx and downloads
 `outpost-nights-recordings.json`, to paste into `recordings.js`.
 
 ## Run it

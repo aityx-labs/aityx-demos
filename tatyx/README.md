@@ -21,7 +21,7 @@ Nobody plays it by hand: each team's strategy is an aityx decision
 model, one of five presets (the Farmer, the Sprinter, the Swarm, the
 Doubler, the Fortress) or the team's own, uploaded as JSON on the title,
 and the game plays itself from them, every call shown in the sidebar.
-As in Poker Tour, players sign in with Google (aletyx accounts) and play
+As in Poker Tour, players sign in with Google (any account) and play
 on their own aityx key, kept in their browser with its URL; and a
 leaderboard plays the presets and the strategies players enter (an
 upload, signed in) against each other on the server, on a key of its

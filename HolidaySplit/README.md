@@ -90,7 +90,7 @@ npm test          # vitest: the trip reader's prompts, and its answer held to th
 
 ## Where it came from
 
-A single-file prototype (`holiday-split-live_v11.html`), moved into the
+A single-file demo (`holiday-split-live_v11.html`), moved into the
 aityx demos as it was: the page, its samples and its recorded calls, with
 the demos' key in place of its own key form, and the trip reader added.
 See [specs/requests.md](specs/requests.md).

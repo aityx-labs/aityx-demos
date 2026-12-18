@@ -38,6 +38,12 @@
   // The engine to use; asks the browser once.
   async function detect() {
     if (engine) return engine;
+    // A page without an origin of its own ("null"), as in the aityx
+    // console, which serves each demo with "Content-Security-Policy: sandbox
+    // allow-scripts": the browser gives it no microphone (getUserMedia fails
+    // with "SecurityError: Invalid security origin", whatever the frame
+    // allows) and no worker from the page's scripts, so no dictation.
+    if (self.origin === "null") return (engine = "unsupported");
     if (forced !== "model" && SR && typeof SR.available === "function") {
       try {
         const status = await SR.available({ langs: [LANG], processLocally: true });

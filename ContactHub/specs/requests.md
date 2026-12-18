@@ -322,3 +322,17 @@ The feature files hold the current specification; see the
     **Close** ([The key form](aityx-key.md#changing-the-key)). It saves
     where the index page does, so every demo uses the key. The messages
     that sent people to the index page now point to the light.
+
+## 2026-12-18
+
+25. **In the aityx console, the microphone failed with "Failed to construct
+    'Worker': Script at 'https://console.aityx.ai/demos/contacthub/voice/moonshine-worker.js'
+    cannot be accessed from origin 'null'"; fix it.** The console serves
+    each demo with `Content-Security-Policy: sandbox allow-scripts`, so the
+    page has no origin of its own. There the browser refuses the
+    microphone itself (`getUserMedia` fails with "SecurityError: Invalid
+    security origin", whatever the frame allows; checked in Chrome with
+    the same header), so no engine can dictate: starting the worker from a
+    blob only moved the failure to the microphone. `voice.js` now says
+    `unsupported` on such a page, and the mic is hidden, as in the native
+    apps. See [Request box](request.md).

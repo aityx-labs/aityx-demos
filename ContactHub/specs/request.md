@@ -90,6 +90,14 @@ used. Add `?voice=model` to the page's URL to force the model. Elsewhere
 ([voice_input_stub.dart](../contacthub_app/lib/request/voice_input_stub.dart)),
 so the mic is hidden.
 
+Nor is there on a page without an origin of its own (`self.origin` is
+`"null"`), such as the demo in the aityx console, which serves it with
+`Content-Security-Policy: sandbox allow-scripts`: there the browser gives
+the page no microphone (`getUserMedia` fails with "SecurityError: Invalid
+security origin", even when the frame allows the microphone) and no worker
+started from the page's scripts. `engine()` says `unsupported` there, so
+the mic is hidden and the hint only asks to type.
+
 ### Verified
 
 In Chrome 155 on macOS, against the running app: the engine is
@@ -116,3 +124,6 @@ typed text, the download, start-up and transcription states, and errors.
   app. It is pinned to 4.3.1, and only loads in a browser without
   on-device Web Speech, once the microphone is pressed.
 - No voice input in the Android, iOS and Linux apps yet.
+- No voice input in the aityx console: its sandbox gives the page no
+  origin, and the browser no microphone to such a page. Dictation works
+  where the demo has a page of its own, such as `/demos/contacthub/`.
